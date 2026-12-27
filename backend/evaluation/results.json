@@ -1,0 +1,1270 @@
+{
+  "environment": {
+    "python": "3.12.9",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "tokenizer": "cl100k_base"
+  },
+  "dataset_size": 9,
+  "summary": {
+    "original": {
+      "samples": 9,
+      "avg_token_reduction_rate": 0.0,
+      "avg_compression_ratio": 1.0,
+      "avg_tfidf_cosine": 1.0,
+      "avg_rouge1_f1": 1.0,
+      "avg_rougeL_f1": 1.0,
+      "avg_query_relevance_retention": 1.0,
+      "avg_numbers_preserved_ratio": 1.0,
+      "avg_protected_integrity": 1.0,
+      "avg_processing_time_ms": 0.0311,
+      "avg_peak_memory_kb": 0.0,
+      "budget_compliance_rate": 0.8889,
+      "skipped_count": 0
+    },
+    "truncation": {
+      "samples": 9,
+      "avg_token_reduction_rate": 50.9489,
+      "avg_compression_ratio": 0.4905,
+      "avg_tfidf_cosine": 0.6789,
+      "avg_rouge1_f1": 0.6062,
+      "avg_rougeL_f1": 0.603,
+      "avg_query_relevance_retention": 0.5908,
+      "avg_numbers_preserved_ratio": 0.5148,
+      "avg_protected_integrity": 0.9444,
+      "avg_processing_time_ms": 3.7322,
+      "avg_peak_memory_kb": 21.3556,
+      "budget_compliance_rate": 1.0,
+      "skipped_count": 0
+    },
+    "extractive_basic": {
+      "samples": 9,
+      "avg_token_reduction_rate": 49.5044,
+      "avg_compression_ratio": 0.505,
+      "avg_tfidf_cosine": 0.6513,
+      "avg_rouge1_f1": 0.6354,
+      "avg_rougeL_f1": 0.632,
+      "avg_query_relevance_retention": 0.7427,
+      "avg_numbers_preserved_ratio": 0.7956,
+      "avg_protected_integrity": 0.8333,
+      "avg_processing_time_ms": 4.2044,
+      "avg_peak_memory_kb": 14.7556,
+      "budget_compliance_rate": 0.8889,
+      "skipped_count": 0
+    },
+    "tokenflow_extractive": {
+      "samples": 9,
+      "avg_token_reduction_rate": 47.5878,
+      "avg_compression_ratio": 0.5241,
+      "avg_tfidf_cosine": 0.6588,
+      "avg_rouge1_f1": 0.6034,
+      "avg_rougeL_f1": 0.6034,
+      "avg_query_relevance_retention": 0.9716,
+      "avg_numbers_preserved_ratio": 0.4491,
+      "avg_protected_integrity": 1.0,
+      "avg_processing_time_ms": 116.7322,
+      "avg_peak_memory_kb": 114.2778,
+      "budget_compliance_rate": 0.6667,
+      "skipped_count": 0
+    }
+  },
+  "samples": [
+    {
+      "sample_id": "general_overview",
+      "category": "general",
+      "query": "",
+      "target_reduction": 0.45,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 107,
+          "optimized_tokens": 107,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": null,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.24,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 107,
+          "optimized_tokens": 59,
+          "token_reduction_rate": 44.86,
+          "compression_ratio": 0.5514,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6623,
+            "rouge1_f1": 0.7119,
+            "rouge2_f1": 0.7069,
+            "rougeL_f1": 0.7119,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": null,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.6667,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.43,
+          "peak_memory_kb": 7.3,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 107,
+          "optimized_tokens": 61,
+          "token_reduction_rate": 42.99,
+          "compression_ratio": 0.5701,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6746,
+            "rouge1_f1": 0.7438,
+            "rouge2_f1": 0.7227,
+            "rougeL_f1": 0.7438,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": null,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 3.98,
+          "peak_memory_kb": 7.2,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 107,
+          "optimized_tokens": 58,
+          "token_reduction_rate": 45.79,
+          "compression_ratio": 0.5421,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6758,
+            "rouge1_f1": 0.7227,
+            "rouge2_f1": 0.6667,
+            "rougeL_f1": 0.7227,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": null,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 40.82,
+          "peak_memory_kb": 40.2,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "technical_arch",
+      "category": "technical",
+      "query": "Explain the proposed architecture.",
+      "target_reduction": 0.5,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 132,
+          "optimized_tokens": 132,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.01,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 132,
+          "optimized_tokens": 71,
+          "token_reduction_rate": 46.21,
+          "compression_ratio": 0.5379,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6327,
+            "rouge1_f1": 0.6774,
+            "rouge2_f1": 0.6721,
+            "rougeL_f1": 0.6774,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.22,
+          "peak_memory_kb": 7.9,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 132,
+          "optimized_tokens": 69,
+          "token_reduction_rate": 47.73,
+          "compression_ratio": 0.5227,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.5857,
+            "rouge1_f1": 0.6446,
+            "rouge2_f1": 0.6218,
+            "rougeL_f1": 0.6446,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.75,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 1.99,
+          "peak_memory_kb": 5.7,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 132,
+          "optimized_tokens": 59,
+          "token_reduction_rate": 55.3,
+          "compression_ratio": 0.447,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.5313,
+            "rouge1_f1": 0.5614,
+            "rouge2_f1": 0.5179,
+            "rougeL_f1": 0.5614,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9976,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.25,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 90.67,
+          "peak_memory_kb": 93.1,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "research_metrics",
+      "category": "research",
+      "query": "What are the evaluation metrics?",
+      "target_reduction": 0.55,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 172,
+          "optimized_tokens": 172,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.0,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 172,
+          "optimized_tokens": 82,
+          "token_reduction_rate": 52.33,
+          "compression_ratio": 0.4767,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.612,
+            "rouge1_f1": 0.6447,
+            "rouge2_f1": 0.64,
+            "rougeL_f1": 0.6447,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.3137,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.48,
+          "peak_memory_kb": 9.6,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 172,
+          "optimized_tokens": 79,
+          "token_reduction_rate": 54.07,
+          "compression_ratio": 0.4593,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.562,
+            "rouge1_f1": 0.6081,
+            "rouge2_f1": 0.589,
+            "rougeL_f1": 0.6081,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.75,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.17,
+          "peak_memory_kb": 6.7,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 172,
+          "optimized_tokens": 63,
+          "token_reduction_rate": 63.37,
+          "compression_ratio": 0.3663,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.4758,
+            "rouge1_f1": 0.4394,
+            "rouge2_f1": 0.4308,
+            "rougeL_f1": 0.4394,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9978,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.75,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 70.52,
+          "peak_memory_kb": 79.4,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "research_limits",
+      "category": "research",
+      "query": "What are the limitations of the system?",
+      "target_reduction": 0.55,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 174,
+          "optimized_tokens": 174,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.0,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 174,
+          "optimized_tokens": 84,
+          "token_reduction_rate": 51.72,
+          "compression_ratio": 0.4828,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.612,
+            "rouge1_f1": 0.6447,
+            "rouge2_f1": 0.64,
+            "rougeL_f1": 0.6447,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.57,
+          "peak_memory_kb": 9.6,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 174,
+          "optimized_tokens": 81,
+          "token_reduction_rate": 53.45,
+          "compression_ratio": 0.4655,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.562,
+            "rouge1_f1": 0.6081,
+            "rouge2_f1": 0.589,
+            "rougeL_f1": 0.6081,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.75,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.42,
+          "peak_memory_kb": 6.6,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 174,
+          "optimized_tokens": 40,
+          "token_reduction_rate": 77.01,
+          "compression_ratio": 0.2299,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.4011,
+            "rouge1_f1": 0.3387,
+            "rouge2_f1": 0.3279,
+            "rougeL_f1": 0.3387,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.8474,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.25,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 63.33,
+          "peak_memory_kb": 79.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "long_report",
+      "category": "long_doc",
+      "query": "What latency and efficiency constraints are reported?",
+      "target_reduction": 0.6,
+      "max_tokens": 260,
+      "baselines": {
+        "original": {
+          "original_tokens": 2581,
+          "optimized_tokens": 2581,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.0,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": false,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 2581,
+          "optimized_tokens": 260,
+          "token_reduction_rate": 89.93,
+          "compression_ratio": 0.1007,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.9718,
+            "rouge1_f1": 0.1745,
+            "rouge2_f1": 0.1737,
+            "rougeL_f1": 0.1745,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.1333,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 18.45,
+          "peak_memory_kb": 134.6,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 2581,
+          "optimized_tokens": 1042,
+          "token_reduction_rate": 59.63,
+          "compression_ratio": 0.4037,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.998,
+            "rouge1_f1": 0.5721,
+            "rouge2_f1": 0.5718,
+            "rougeL_f1": 0.5721,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.4941,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 19.95,
+          "peak_memory_kb": 86.5,
+          "budget_compliance": false,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 2581,
+          "optimized_tokens": 259,
+          "token_reduction_rate": 89.97,
+          "compression_ratio": 0.1003,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.9149,
+            "rouge1_f1": 0.1647,
+            "rouge2_f1": 0.159,
+            "rougeL_f1": 0.1647,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.1255,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 558.33,
+          "peak_memory_kb": 555.9,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "math_equations",
+      "category": "math",
+      "query": "How is TRR calculated?",
+      "target_reduction": 0.5,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 123,
+          "optimized_tokens": 123,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.01,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 123,
+          "optimized_tokens": 67,
+          "token_reduction_rate": 45.53,
+          "compression_ratio": 0.5447,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6963,
+            "rouge1_f1": 0.5507,
+            "rouge2_f1": 0.4776,
+            "rougeL_f1": 0.5217,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.8853,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.6667,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 0.5,
+          "processing_time_ms": 1.01,
+          "peak_memory_kb": 5.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 123,
+          "optimized_tokens": 64,
+          "token_reduction_rate": 47.97,
+          "compression_ratio": 0.5203,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.5985,
+            "rouge1_f1": 0.4848,
+            "rouge2_f1": 0.4063,
+            "rougeL_f1": 0.4545,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9176,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 0.5,
+          "processing_time_ms": 2.0,
+          "peak_memory_kb": 5.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 123,
+          "optimized_tokens": 123,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.8538,
+            "rouge1_f1": 0.9737,
+            "rouge2_f1": 0.9189,
+            "rougeL_f1": 0.9737,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 68.14,
+          "peak_memory_kb": 41.7,
+          "budget_compliance": false,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "table_doc",
+      "category": "table",
+      "query": "Which engine handles handwriting?",
+      "target_reduction": 0.5,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 110,
+          "optimized_tokens": 110,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.0,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 110,
+          "optimized_tokens": 60,
+          "token_reduction_rate": 45.45,
+          "compression_ratio": 0.5455,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.605,
+            "rouge1_f1": 0.6582,
+            "rouge2_f1": 0.6494,
+            "rougeL_f1": 0.6582,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.51,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 1.16,
+          "peak_memory_kb": 6.3,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 110,
+          "optimized_tokens": 43,
+          "token_reduction_rate": 60.91,
+          "compression_ratio": 0.3909,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.5581,
+            "rouge1_f1": 0.641,
+            "rouge2_f1": 0.6053,
+            "rougeL_f1": 0.641,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.6457,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 0.0,
+          "processing_time_ms": 2.06,
+          "peak_memory_kb": 5.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 110,
+          "optimized_tokens": 95,
+          "token_reduction_rate": 13.64,
+          "compression_ratio": 0.8636,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.8123,
+            "rouge1_f1": 0.8723,
+            "rouge2_f1": 0.8478,
+            "rougeL_f1": 0.8723,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9673,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 0,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 47.56,
+          "peak_memory_kb": 34.9,
+          "budget_compliance": false,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "ocr_scanned",
+      "category": "ocr_like",
+      "query": "What safety check is required before restart?",
+      "target_reduction": 0.45,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 77,
+          "optimized_tokens": 77,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.01,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 77,
+          "optimized_tokens": 48,
+          "token_reduction_rate": 37.66,
+          "compression_ratio": 0.6234,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6849,
+            "rouge1_f1": 0.7164,
+            "rouge2_f1": 0.7077,
+            "rougeL_f1": 0.7164,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.5295,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.6667,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 1.12,
+          "peak_memory_kb": 4.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 77,
+          "optimized_tokens": 52,
+          "token_reduction_rate": 32.47,
+          "compression_ratio": 0.6753,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.7367,
+            "rouge1_f1": 0.7714,
+            "rouge2_f1": 0.7647,
+            "rougeL_f1": 0.7714,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9681,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.6667,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 1.26,
+          "peak_memory_kb": 4.5,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 77,
+          "optimized_tokens": 52,
+          "token_reduction_rate": 32.47,
+          "compression_ratio": 0.6753,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.7367,
+            "rouge1_f1": 0.7714,
+            "rouge2_f1": 0.7647,
+            "rougeL_f1": 0.7714,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9681,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.6667,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 42.65,
+          "peak_memory_kb": 40.4,
+          "budget_compliance": false,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    },
+    {
+      "sample_id": "topic_compression",
+      "category": "topic_query",
+      "query": "TF-IDF deduplication and compression",
+      "target_reduction": 0.5,
+      "max_tokens": null,
+      "baselines": {
+        "original": {
+          "original_tokens": 136,
+          "optimized_tokens": 136,
+          "token_reduction_rate": 0.0,
+          "compression_ratio": 1.0,
+          "semantic_similarity": {
+            "tfidf_cosine": 1.0,
+            "rouge1_f1": 1.0,
+            "rouge2_f1": 1.0,
+            "rougeL_f1": 1.0,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 1.0,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 1.0,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 0.01,
+          "peak_memory_kb": 0.0,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "truncation": {
+          "original_tokens": 136,
+          "optimized_tokens": 75,
+          "token_reduction_rate": 44.85,
+          "compression_ratio": 0.5515,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.6327,
+            "rouge1_f1": 0.6774,
+            "rouge2_f1": 0.6721,
+            "rougeL_f1": 0.6774,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.4879,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.15,
+          "peak_memory_kb": 7.9,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "extractive_basic": {
+          "original_tokens": 136,
+          "optimized_tokens": 73,
+          "token_reduction_rate": 46.32,
+          "compression_ratio": 0.5368,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.5857,
+            "rouge1_f1": 0.6446,
+            "rouge2_f1": 0.6218,
+            "rougeL_f1": 0.6446,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.4103,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.75,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 0,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 2.01,
+          "peak_memory_kb": 5.6,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        },
+        "tokenflow_extractive": {
+          "original_tokens": 136,
+          "optimized_tokens": 67,
+          "token_reduction_rate": 50.74,
+          "compression_ratio": 0.4926,
+          "semantic_similarity": {
+            "tfidf_cosine": 0.5272,
+            "rouge1_f1": 0.5862,
+            "rouge2_f1": 0.5789,
+            "rougeL_f1": 0.5862,
+            "bertscore_f1": null
+          },
+          "query_relevance_retention": 0.9948,
+          "factual_consistency": {
+            "numbers_preserved_ratio": 0.5,
+            "hallucinated_numbers_count": 0,
+            "negation_count_source": 1,
+            "negation_count_optimized": 1,
+            "protected_blocks_intact": true
+          },
+          "protected_content_integrity": 1.0,
+          "processing_time_ms": 68.57,
+          "peak_memory_kb": 63.9,
+          "budget_compliance": true,
+          "extraction_quality": {
+            "has_ground_truth": false,
+            "empty_pages": 0,
+            "ocr_fallback_pages": 0,
+            "failed_pages": 0
+          }
+        }
+      }
+    }
+  ]
+}

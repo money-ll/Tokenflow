@@ -39,6 +39,13 @@ small { color: #6b7280; line-height: 1.5; }
 .controls b { color: #111827; }
 
 .options-row { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; }
+.budget-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.budget-controls label { display: flex; flex-direction: column; gap: 5px; color: #4b5563; font-size: 13px; }
+.budget-controls input, .budget-controls select { border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 10px; font-size: 13px; color: #111827; background: #ffffff; outline: none; }
+.budget-controls input:focus, .budget-controls select:focus { border-color: #6b7280; }
+.budget-controls small { font-size: 11px; color: #6b7280; line-height: 1.35; }
+.source-badge.budget-ok { border-color: #86efac; background: #f0fdf4; color: #166534; }
+.source-badge.budget-warn { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
 .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5563; }
 .checkbox-row input[type=checkbox] { width: 15px; height: 15px; accent-color: #374151; }
 .checkbox-row span { display: inline-flex; align-items: center; gap: 6px; }

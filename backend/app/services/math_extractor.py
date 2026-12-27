@@ -387,6 +387,7 @@ class Pix2TexConverter:
                             "checkpoint": "checkpoints/weights.pth",
                             "no_cuda": not use_cuda,
                             "no_resize": False,
+                            "temperature": 0.01,
                         }
                     )
                     # pix2tex/cli.py sets the root logger to FATAL; restore it after init.
@@ -394,6 +395,7 @@ class Pix2TexConverter:
                     prev_level = root_logger.level
                     try:
                         self._model = LatexOCR(arguments=args)
+                        self._model.args["temperature"] = 0.01
                     except Exception as exc:
                         if not use_cuda:
                             raise
@@ -403,6 +405,7 @@ class Pix2TexConverter:
                         )
                         args["no_cuda"] = True
                         self._model = LatexOCR(arguments=args)
+                        self._model.args["temperature"] = 0.01
                     finally:
                         root_logger.setLevel(prev_level)
 

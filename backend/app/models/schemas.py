@@ -11,6 +11,23 @@ class LatencyMetrics(BaseModel):
     total: float
 
 
+class BudgetInfo(BaseModel):
+    requested_max_tokens: Optional[int] = None
+    requested_content_tokens: int
+    available_context_tokens: Optional[int] = None
+    protected_tokens: int = 0
+    overhead_tokens: int = 0
+    reserved_prompt_tokens: int = 0
+    actual_content_tokens: int
+    final_prompt_tokens: int
+    effective_total_tokens: Optional[int] = None
+    tokenizer: str = "cl100k_base"
+    budget_achieved: bool
+    protected_exceeds_budget: bool = False
+    trimmed_to_fit: bool = False
+    warning: Optional[str] = None
+
+
 class OptimizationMetrics(BaseModel):
     original_tokens: int
     optimized_tokens: int
@@ -22,6 +39,7 @@ class OptimizationMetrics(BaseModel):
     diagrams_preserved: int = 0
     stage_tokens: Dict[str, int]
     latency_ms: Optional[LatencyMetrics] = None
+    budget: Optional[BudgetInfo] = None
 
 
 class EvaluationResult(BaseModel):

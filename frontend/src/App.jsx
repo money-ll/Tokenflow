@@ -98,6 +98,9 @@ function App() {
   const [targetReduction, setTargetReduction] = useState(0.45);
   const [evaluateQuality, setEvaluateQuality] = useState(false);
   const [useAbstractive, setUseAbstractive] = useState(false);
+  const [maxTokens, setMaxTokens] = useState("");
+  const [reservedTokens, setReservedTokens] = useState("");
+  const [tokenizerName, setTokenizerName] = useState("cl100k_base");
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -194,6 +197,32 @@ function App() {
 
   const run = async () => {
     if (files.length === 0) return;
+    const trimmedMax = maxTokens.trim();
+    const trimmedReserved = reservedTokens.trim();
+    let parsedMax = null;
+    let parsedReserved = 0;
+
+    if (trimmedMax !== "") {
+      if (!/^\d+$/.test(trimmedMax) || Number(trimmedMax) < 1) {
+        setError("Max tokens must be a positive integer.");
+        return;
+      }
+      parsedMax = Number(trimmedMax);
+    }
+    if (trimmedReserved !== "") {
+      if (!/^\d+$/.test(trimmedReserved) || Number(trimmedReserved) < 0) {
+        setError("Reserved system tokens must be a non-negative integer.");
+        return;
+      }
+      parsedReserved = Number(trimmedReserved);
+    }
+
+    const budgetOptions = {
+      maxTokens: parsedMax,
+      reservedTokens: parsedReserved > 0 ? parsedReserved : undefined,
+      tokenizerName: tokenizerName && tokenizerName !== "cl100k_base" ? tokenizerName : undefined,
+    };
+
     setLoading(true);
     setError("");
     setPromptView("optimized");
@@ -212,14 +241,16 @@ function App() {
               query,
               targetReduction,
               evaluateQuality,
-              useAbstractive
+              useAbstractive,
+              budgetOptions
             )
           : await optimizeMultipleFiles(
               files,
               query,
               targetReduction,
               evaluateQuality,
-              useAbstractive
+              useAbstractive,
+              budgetOptions
             );
       setResult(data);
       setCompareQuery(query);
@@ -597,6 +628,45 @@ function App() {
               </label>
             </div>
 
+            <div className="budget-controls">
+              <label>
+                <span>Max tokens (optional)</span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={maxTokens}
+                  onChange={(e) => setMaxTokens(e.target.value)}
+                  placeholder="No hard limit"
+                />
+                <small>Caps the complete prompt (context, query, wrappers, and reserved tokens).</small>
+              </label>
+              <label>
+                <span>Reserved system tokens (optional)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={reservedTokens}
+                  onChange={(e) => setReservedTokens(e.target.value)}
+                  placeholder="0"
+                />
+                <small>Extra headroom reserved for your downstream system prompt.</small>
+              </label>
+              <label>
+                <span>Tokenizer</span>
+                <select
+                  value={tokenizerName}
+                  onChange={(e) => setTokenizerName(e.target.value)}
+                >
+                  <option value="cl100k_base">cl100k_base (default)</option>
+                  <option value="o200k_base">o200k_base (GPT-4o)</option>
+                  <option value="p50k_base">p50k_base</option>
+                </select>
+                <small>Encoding used for budgeting and final verification.</small>
+              </label>
+            </div>
+
             <div className="options-row">
               <label className="checkbox-row">
                 <input
@@ -677,7 +747,25 @@ function App() {
                       {result.section.requested} section only
                     </span>
                   )}
+                  {result.metrics?.budget?.requested_max_tokens != null && (
+                    <span
+                      className={`source-badge ${
+                        result.metrics.budget.budget_achieved ? "budget-ok" : "budget-warn"
+                      }`}
+                    >
+                      {result.metrics.budget.budget_achieved
+                        ? `Within budget (${result.metrics.budget.effective_total_tokens ?? result.metrics.budget.final_prompt_tokens}/${result.metrics.budget.requested_max_tokens})`
+                        : `Over budget (${result.metrics.budget.effective_total_tokens ?? result.metrics.budget.final_prompt_tokens}/${result.metrics.budget.requested_max_tokens})`}
+                    </span>
+                  )}
                 </div>
+
+                {result.metrics?.budget?.warning && (
+                  <div className="image-description">
+                    <AlertCircle size={14} />
+                    <span>{result.metrics.budget.warning}</span>
+                  </div>
+                )}
 
                 {result.section && !result.section.found && (
                   <div className="image-description">

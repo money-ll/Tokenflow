@@ -106,7 +106,7 @@ _FILLER_WORDS = {
 # correctly end a previous section instead of swallowing the rest of
 # the document.
 _GENERIC_HEADING_RE = re.compile(
-    r"(?:^|(?<=\s))\d+(?:\.\d+)*\s*[:.\)]\s*([A-Z][A-Za-z\-/]*(?:\s+[A-Z][A-Za-z\-/]*){0,5})"
+    r"(?:^|(?<=[\s\n]))\d+(?:\.\d+)*\s*(?:[:.\)]|\s+)\s*([A-Z][A-Za-z\-/]*(?:\s+[A-Z][A-Za-z\-/]*){0,5})"
 )
 
 
@@ -127,7 +127,7 @@ def _alias_positions(text: str, alias: str) -> list[tuple[int, int]]:
     spans = []
 
     numbered_re = re.compile(
-        r"((?:^|(?<=\s))\d+(?:\.\d+)*\s*[:.\)]\s*)(" + words_pattern + r")\b",
+        r"((?:^|(?<=[\s\n]))\d+(?:\.\d+)*(?:\s*[:.\)]\s*|\s+))(" + words_pattern + r")\b",
         re.IGNORECASE,
     )
     for m in numbered_re.finditer(text):
@@ -181,27 +181,68 @@ class SectionSelector:
 
     def extract_section(self, text: str, canonical: str) -> str | None:
         """Return just the requested section's text (heading through the
-        next heading, recognized or not), or None if that section's
-        heading can't be found in the document at all."""
+        next heading, recognized or not), skipping Table-of-Contents entries,
+        or None if that section's heading can't be found in the document."""
         if not text:
             return None
 
-        start = None
+        raw_spans: list[tuple[int, int]] = []
         for alias in SECTION_ALIASES.get(canonical, [canonical]):
-            for span_start, _span_end in _alias_positions(text, alias):
-                if start is None or span_start < start:
-                    start = span_start
+            raw_spans.extend(_alias_positions(text, alias))
 
-        if start is None:
+        if not raw_spans:
             return None
 
-        end = len(text)
-        for match in _GENERIC_HEADING_RE.finditer(text, start + 1):
-            end = match.start()
-            break
+        # Deduplicate overlapping matches and sort in document order.
+        raw_spans.sort(key=lambda sp: (sp[0], -(sp[1] - sp[0])))
+        spans: list[tuple[int, int]] = []
+        for s0, s1 in raw_spans:
+            if spans and s0 < spans[-1][1]:
+                continue
+            spans.append((s0, s1))
 
-        section_text = text[start:end].strip()
-        return section_text or None
+        candidates: list[tuple[bool, bool, int, str]] = []
+        for span_start, span_end in spans:
+            heading_prefix_m = re.match(r"\s*(\d+(?:\.\d+)*)\b", text[span_start:span_end])
+            heading_num = heading_prefix_m.group(1) if heading_prefix_m else ""
+            end = len(text)
+            for match in _GENERIC_HEADING_RE.finditer(text, span_end + 1):
+                if heading_num:
+                    next_num_m = re.match(r"(\d+(?:\.\d+)*)\b", match.group(0).strip())
+                    if next_num_m and next_num_m.group(1).startswith(heading_num + "."):
+                        continue
+                end = match.start()
+                break
+
+            body = text[span_end:end].strip()
+            heading_snippet = text[span_start : min(end, span_end + 160)]
+            preceding = text[max(0, span_start - 1500) : span_start]
+            in_toc_block = (
+                bool(re.search(r"Table\s+Of\s+Content", preceding, re.IGNORECASE))
+                and len(re.findall(r"\[Page\s+\d+", preceding[preceding.lower().rfind("table of content"):])) <= 1
+            )
+            has_toc_leaders = bool(re.search(r"(?:\.\s*){4,}", heading_snippet))
+            looks_like_toc = (
+                in_toc_block
+                or has_toc_leaders
+                or len(body) < 80
+                or bool(re.match(r"^\d{1,3}(?:\s|$)", body))
+                or bool(re.match(r"^\s*for\s+the\b", body, re.IGNORECASE))
+            )
+            section_text = text[span_start:end].strip()
+            if section_text:
+                candidates.append((looks_like_toc, has_toc_leaders, len(body), section_text))
+
+        if not candidates:
+            return None
+
+        for is_toc, _, _, section_text in candidates:
+            if not is_toc:
+                return section_text
+
+        non_leader = [c for c in candidates if not c[1]]
+        pool = non_leader or candidates
+        return max(pool, key=lambda c: c[2])[3]
 
 
 section_selector = SectionSelector()

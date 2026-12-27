@@ -183,3 +183,32 @@ def test_looks_like_math_allows_variable_reuse_and_rejects_consecutive_loops():
         (0, 0, 380, 60),
         (400, 120),
     )
+
+
+def test_clean_pix2tex_latex_repairs_native_verified_typos():
+    cleaned_trr = InputExtractor._clean_pix2tex_latex(
+        r"\mathrm{TRR}=\frac{T_{r a w}-T_{m i d d t e w a r e}}{T_{r a w}}\times100\forall c",
+        "TRR = Traw - Tmiddleware / Traw × 100%",
+    )
+    assert r"T_{raw}" in cleaned_trr
+    assert r"T_{middleware}" in cleaned_trr
+    assert r"100\%" in cleaned_trr
+
+    cleaned_soft = InputExtractor._clean_pix2tex_latex(
+        r"\hat{p}=\operatorname{sofmax}(f_{\theta}(I))\in R^{C}",
+        "p = softmax(fθ(I)) ∈ R^C",
+    )
+    assert "softmax" in cleaned_soft
+
+    cleaned_sim = InputExtractor._clean_pix2tex_latex(
+        r"\mathrm{Sin}(s_{i},s_{j})=\frac{\vec{s_{i}}\cdot\vec{s_{j}}}{\|\vec{s_{i}}\|_{2}}",
+        "sim(si, sj) = si · sj",
+    )
+    assert r"\mathrm{sim}(" in cleaned_sim
+
+    cleaned_rouge = InputExtractor._clean_pix2tex_latex(
+        r"\mathrm{ROUGE}.m=\frac{\mathrm{Count}_{matteh}(\mathrm{gram}_{n})}{\mathrm{Count}(\mathrm{gram}_{n})}",
+        "ROUGE-n = Countmatch(gramn) / Count(gramn)",
+    )
+    assert r"\mathrm{ROUGE}\text{-}n" in cleaned_rouge
+    assert "match" in cleaned_rouge

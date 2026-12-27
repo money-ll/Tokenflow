@@ -109,3 +109,47 @@ def test_light_mode_preserves_grammar_stopwords():
     res = opt.optimize(text, target_reduction=0.20)
     assert res["light_mode"] is True
     assert " the " in f" {res['text'].lower()} "
+
+
+def test_unicode_greek_and_logic_words_preserved():
+    text = (
+        "If sim(s_i, s_j) ≥ θ, where θ = 0.85, then drop it before summarization or "
+        "after deduplication because T_total ≪ W must hold for fθ(I)."
+    )
+    out = SemanticOptimizer().optimize(text, target_reduction=0.45)["text"]
+    for token in ("θ", "≥", "≪", "fθ(I)", "If", "then", "or", "before", "after", "because"):
+        assert token in out, f"Expected {token!r} in {out!r}"
+
+
+def test_abbreviation_and_extension_safe_sentence_splitting():
+    text = (
+        "Users upload text (.txt, .docx), PDF, and image files. "
+        "Er. Sharma noted e.g. faster OCR in Fig. 4.1.\n"
+        "[1] A. Vaswani et al., \"Attention is all you need,\" NeurIPS, 2017."
+    )
+    sents = SemanticOptimizer().split_sentences(text)
+    assert len(sents) == 3
+    assert "(.txt, .docx)" in sents[0]
+    assert "Er. Sharma" in sents[1] and "Fig. 4.1." in sents[1]
+    assert sents[2].startswith("[1] A. Vaswani et al.")
+
+
+def test_section_stratified_selection_suppresses_toc_and_keeps_chapters():
+    text = (
+        "[Page 5]\nTable Of Content\n"
+        "1 INTRODUCTION 1\n1.1 Background Information 1\n2 LITERATURE REVIEW 4\n"
+        "3 REQUIREMENT ANALYSIS 7\n4 SYSTEM DESIGN 10\n7 EXPECTED OUTCOMES 31\n\n"
+        "[Page 9]\n1.1 Background Information\n"
+        "Large language models face context-window limits and token-based pricing costs.\n\n"
+        "[Page 15]\n3.1 Requirement Analysis\n"
+        "Functional requirements include file validation, scanned PDF OCR, and table extraction.\n\n"
+        "[Page 25]\n5.1 System Architecture\n"
+        "The middleware uses a model-agnostic design supporting GPT-4o, Gemini, and Claude interchangeably.\n\n"
+        "[Page 39]\nChapter 7. EXPECTED OUTCOMES\n"
+        "Significant reduction in token consumption lowers LLM usage costs across research domains."
+    )
+    out = SemanticOptimizer().optimize(text, target_reduction=0.45)["text"]
+    assert "context-window" in out.lower()
+    assert "table extraction" in out.lower()
+    assert "model-agnostic" in out.lower()
+    assert "expected outcomes" in out.lower() or "lower" in out.lower() or "reduction" in out.lower()

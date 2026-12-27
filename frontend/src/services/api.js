@@ -13,7 +13,8 @@ export async function optimizeFile(
   query = "",
   targetReduction = 0.45,
   evaluate = false,
-  useAbstractive = false
+  useAbstractive = false,
+  budgetOptions = {}
 ) {
   const form = new FormData();
   form.append("file", file);
@@ -21,6 +22,15 @@ export async function optimizeFile(
   form.append("target_reduction", String(targetReduction));
   form.append("evaluate", String(evaluate));
   form.append("use_abstractive", String(useAbstractive));
+  if (budgetOptions.maxTokens != null && budgetOptions.maxTokens !== "") {
+    form.append("max_tokens", String(budgetOptions.maxTokens));
+  }
+  if (budgetOptions.reservedTokens != null && budgetOptions.reservedTokens !== "") {
+    form.append("reserved_tokens", String(budgetOptions.reservedTokens));
+  }
+  if (budgetOptions.tokenizerName) {
+    form.append("tokenizer_name", String(budgetOptions.tokenizerName));
+  }
 
   const response = await fetch(`${API_BASE}/optimize`, {
     method: "POST",
@@ -42,7 +52,8 @@ export async function optimizeMultipleFiles(
   query = "",
   targetReduction = 0.45,
   evaluate = false,
-  useAbstractive = false
+  useAbstractive = false,
+  budgetOptions = {}
 ) {
   const form = new FormData();
   for (const f of files) {
@@ -52,6 +63,15 @@ export async function optimizeMultipleFiles(
   form.append("target_reduction", String(targetReduction));
   form.append("evaluate", String(evaluate));
   form.append("use_abstractive", String(useAbstractive));
+  if (budgetOptions.maxTokens != null && budgetOptions.maxTokens !== "") {
+    form.append("max_tokens", String(budgetOptions.maxTokens));
+  }
+  if (budgetOptions.reservedTokens != null && budgetOptions.reservedTokens !== "") {
+    form.append("reserved_tokens", String(budgetOptions.reservedTokens));
+  }
+  if (budgetOptions.tokenizerName) {
+    form.append("tokenizer_name", String(budgetOptions.tokenizerName));
+  }
 
   const response = await fetch(`${API_BASE}/optimize/multi`, {
     method: "POST",

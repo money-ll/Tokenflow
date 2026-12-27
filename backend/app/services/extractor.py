@@ -234,6 +234,16 @@ class InputExtractor:
                 text,
                 {
                     "source_type": "text",
+                    "diagnostics": {
+                        "empty_pages": [],
+                        "low_volume_pages": [],
+                        "ocr_fallback_pages": [],
+                        "failed_pages": [],
+                        "equation_extraction_failures": 0,
+                        "table_extraction_failures": 0,
+                        "multi_column_pages": [],
+                        "repeated_headers_footers_stripped": 0,
+                    },
                 },
             )
 
@@ -1361,6 +1371,56 @@ class InputExtractor:
 
         return detected
 
+    @staticmethod
+    def _clean_pix2tex_latex(latex: str, native_text: str) -> str:
+        """
+        Repair predictable Pix2Tex spacing/OCR typos using the PDF's native
+        text string as a cross-check.
+        """
+        if not latex:
+            return latex
+
+        # Collapse spaced multi-letter subscripts (e.g. _{o c r} -> _{ocr}, _{B E R T} -> _{BERT}).
+        latex = re.sub(
+            r"_\{([A-Za-z](?:\s+[A-Za-z]){2,})\}",
+            lambda m: "_{" + re.sub(r"\s+", "", m.group(1)) + "}",
+            latex,
+        )
+
+        nt = native_text or ""
+        nt_low = nt.lower()
+
+        if "%" in nt:
+            latex = re.sub(
+                r"100\s*(?:\\forall\s*c|9_\{?0\}?|\^\{?9\}?\\!\\underline\{\{\{\\gamma_\{0\}\}\}\})",
+                r"100\\%",
+                latex,
+            )
+        if "softmax" in nt_low:
+            latex = re.sub(r"sof[a-z]*max", "softmax", latex, flags=re.IGNORECASE)
+        if "sim(" in nt_low:
+            latex = re.sub(r"\\(?:mathrm|operatorname)\{[Ss]in\}\s*\(", r"\\mathrm{sim}(", latex)
+            latex = re.sub(r"\\sin\s*\(", r"\\mathrm{sim}(", latex)
+        if "arg max" in nt_low:
+            latex = re.sub(
+                r"\{?\\mathrm\{are\}\}?(?:_\{[^}]*\})?\{?\\mathrm\{nax\}\}?|\\arg_\{([^}]+)\}\\mathrm\{n\}\\!\\mathrm\{ax\}",
+                lambda m: f"\\arg\\max_{{{m.group(1)}}}" if m.group(1) else "\\arg\\max",
+                latex,
+            )
+        if "rouge-n" in nt_low:
+            latex = re.sub(r"\\mathrm\{ROUGE\}[.\s]*[mn]\b", r"\\mathrm{ROUGE}\\text{-}n", latex)
+        if "middleware" in nt_low:
+            latex = re.sub(r"middteware", "middleware", latex, flags=re.IGNORECASE)
+        if "match" in nt_low:
+            latex = re.sub(
+                r"(Count\}?_\{?)m\s*a\s*t\s*t\s*e?\s*h(\}?)",
+                r"\1match\2",
+                latex,
+                flags=re.IGNORECASE,
+            )
+
+        return latex.strip()
+
     def _extract_page_equations(
         self,
         page,
@@ -1404,6 +1464,10 @@ class InputExtractor:
                     (self.VECTOR_RENDER_DPI, 10, 8),
                     (120, 8, 6),
                 ]
+                native_compact_len = len(re.sub(r"\s+", "", native_text))
+                min_expected_len = max(4, int(native_compact_len * 0.45))
+                best_latex = ""
+                best_len = -1
                 did_count = False
                 for dpi, pad_x, pad_y in attempts:
                     padded = pymupdf.Rect(
@@ -1425,12 +1489,20 @@ class InputExtractor:
                             alpha=False,
                         )
                         image = self._pixmap_to_pil(pixmap)
-                        latex = self._detect_single_equation(image)
+                        cand = self._detect_single_equation(image)
+                        if cand:
+                            cand = self._clean_pix2tex_latex(cand, native_text)
                     except Exception as exc:
                         logger.warning("PDF equation extraction failed: %s", exc)
-                        latex = ""
-                    if latex:
-                        break
+                        cand = ""
+                    if cand:
+                        cand_len = len(re.sub(r"\\[a-zA-Z]+|[{}\s]", "", cand))
+                        if cand_len > best_len:
+                            best_latex = cand
+                            best_len = cand_len
+                        if cand_len >= min_expected_len:
+                            break
+                latex = best_latex
 
             if latex:
                 formatted = (
@@ -1490,24 +1562,36 @@ class InputExtractor:
             items.append((entry["y0"], "eq", entry["equation_line"]))
 
         data = page.get_text("dict")
-        for block in data.get("blocks", []):
-            if block.get("type") != 0:
-                continue
-            for line in block.get("lines", []):
-                bbox = line.get("bbox")
-                if not bbox:
+        col_lines, _ = self._extract_column_aware_lines_from_dict(
+            data,
+            page.rect.width,
+            blocked_rects=blocked_tables + blocked_eqs,
+        )
+        for order_idx, (y_key, text) in enumerate(col_lines):
+            # Offset keeps column reading order ahead of plain y-sort when equations exist.
+            items.append((order_idx * 1.0, "text", text))
+        if eq_entries:
+            # Interleave equations by y position only on single-column pages.
+            items = []
+            for entry in eq_entries:
+                items.append((entry["y0"], "eq", entry["equation_line"]))
+            for block in data.get("blocks", []):
+                if block.get("type") != 0:
                     continue
-                cx = (bbox[0] + bbox[2]) / 2.0
-                cy = (bbox[1] + bbox[3]) / 2.0
-                if blocked_tables and self._point_in_any_rect(cx, cy, blocked_tables):
-                    continue
-                if blocked_eqs and self._point_in_any_rect(cx, cy, blocked_eqs):
-                    continue
-                text = "".join(span.get("text", "") for span in line.get("spans", []))
-                if text.strip():
-                    items.append((bbox[1], "text", text))
-
-        items.sort(key=lambda it: it[0])
+                for line in block.get("lines", []):
+                    bbox = line.get("bbox")
+                    if not bbox:
+                        continue
+                    cx = (bbox[0] + bbox[2]) / 2.0
+                    cy = (bbox[1] + bbox[3]) / 2.0
+                    if blocked_tables and self._point_in_any_rect(cx, cy, blocked_tables):
+                        continue
+                    if blocked_eqs and self._point_in_any_rect(cx, cy, blocked_eqs):
+                        continue
+                    text = "".join(span.get("text", "") for span in line.get("spans", []))
+                    if text.strip():
+                        items.append((bbox[1], "text", text))
+            items.sort(key=lambda it: it[0])
 
         parts: list[str] = []
         prose_buf: list[str] = []
@@ -1529,6 +1613,145 @@ class InputExtractor:
         _flush_prose()
 
         return "\n\n".join(parts)
+
+    # ======================================================
+    # MULTI-COLUMN & HEADER/FOOTER HELPERS
+    # ======================================================
+
+    @classmethod
+    def _extract_column_aware_lines_from_dict(
+        cls,
+        data: dict,
+        page_width: float,
+        blocked_rects: list[pymupdf.Rect] | None = None,
+    ) -> tuple[list[tuple[float, str]], bool]:
+        """
+        Return lines ordered top-to-bottom for single-column pages, or
+        top full-width -> left column -> right column -> bottom full-width
+        for 2-column pages.
+        """
+        blocked = blocked_rects or []
+        raw_lines: list[tuple[tuple[float, float, float, float], str]] = []
+        for block in data.get("blocks", []):
+            if block.get("type") != 0:
+                continue
+            for line in block.get("lines", []):
+                bbox = line.get("bbox")
+                if not bbox:
+                    continue
+                if blocked:
+                    cx = (bbox[0] + bbox[2]) / 2.0
+                    cy = (bbox[1] + bbox[3]) / 2.0
+                    if cls._point_in_any_rect(cx, cy, blocked):
+                        continue
+                text = "".join(span.get("text", "") for span in line.get("spans", []))
+                if text.strip():
+                    raw_lines.append((bbox, text))
+
+        if not raw_lines:
+            return [], False
+
+        mid_left = page_width * 0.52
+        mid_right = page_width * 0.48
+        left_col = [it for it in raw_lines if it[0][2] <= mid_left]
+        right_col = [it for it in raw_lines if it[0][0] >= mid_right]
+        spanning = [
+            it for it in raw_lines
+            if not (it[0][2] <= mid_left or it[0][0] >= mid_right)
+        ]
+
+        is_multi_col = (
+            len(left_col) >= 6
+            and len(right_col) >= 6
+            and (len(spanning) / len(raw_lines)) < 0.25
+        )
+        if not is_multi_col:
+            raw_lines.sort(key=lambda it: (it[0][1], it[0][0]))
+            return [(it[0][1], it[1]) for it in raw_lines], False
+
+        col_start_y = min(
+            min(it[0][1] for it in left_col),
+            min(it[0][1] for it in right_col),
+        )
+        top_span = sorted([it for it in spanning if it[0][1] < col_start_y], key=lambda it: (it[0][1], it[0][0]))
+        bot_span = sorted([it for it in spanning if it[0][1] >= col_start_y], key=lambda it: (it[0][1], it[0][0]))
+        left_col.sort(key=lambda it: (it[0][1], it[0][0]))
+        right_col.sort(key=lambda it: (it[0][1], it[0][0]))
+
+        ordered = top_span + left_col + right_col + bot_span
+        return [(float(idx), it[1]) for idx, it in enumerate(ordered)], True
+
+    @classmethod
+    def _extract_column_aware_lines(
+        cls,
+        page,
+        blocked_rects: list[pymupdf.Rect] | None = None,
+    ) -> tuple[list[tuple[float, str]], bool]:
+        try:
+            data = page.get_text("dict")
+        except Exception:
+            return [], False
+        return cls._extract_column_aware_lines_from_dict(
+            data,
+            page.rect.width,
+            blocked_rects=blocked_rects,
+        )
+
+    @staticmethod
+    def _strip_repeated_headers_footers(
+        page_entries: list[tuple[int, str]],
+    ) -> tuple[list[tuple[int, str]], int]:
+        """
+        Strip identical short running headers/footers appearing across >= 60%
+        of pages (minimum 3 pages) in PDFs with >= 4 pages.
+        """
+        if len(page_entries) < 4:
+            return page_entries, 0
+
+        from collections import Counter
+
+        def _is_candidate(line: str) -> bool:
+            s = line.strip()
+            if not s or len(s) > 80:
+                return False
+            if s.startswith(("[Page", "[Table]", "Equation:", "Algorithm ")):
+                return False
+            return True
+
+        first_counts: Counter = Counter()
+        last_counts: Counter = Counter()
+        split_pages: list[tuple[int, list[str]]] = []
+        for pno, body in page_entries:
+            lines = [ln for ln in body.split("\n")]
+            non_empty = [ln.strip() for ln in lines if ln.strip()]
+            if non_empty:
+                if _is_candidate(non_empty[0]):
+                    first_counts[non_empty[0]] += 1
+                if len(non_empty) > 1 and _is_candidate(non_empty[-1]):
+                    last_counts[non_empty[-1]] += 1
+            split_pages.append((pno, lines))
+
+        min_pages = max(3, int(len(page_entries) * 0.60 + 0.9999))
+        headers = {k for k, v in first_counts.items() if v >= min_pages}
+        footers = {k for k, v in last_counts.items() if v >= min_pages}
+        if not headers and not footers:
+            return page_entries, 0
+
+        stripped_count = 0
+        out: list[tuple[int, str]] = []
+        for pno, lines in split_pages:
+            # Strip first matching non-empty line if it's a running header.
+            first_idx = next((i for i, ln in enumerate(lines) if ln.strip()), None)
+            if first_idx is not None and lines[first_idx].strip() in headers:
+                lines[first_idx] = ""
+                stripped_count += 1
+            last_idx = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].strip()), None)
+            if last_idx is not None and lines[last_idx].strip() in footers:
+                lines[last_idx] = ""
+                stripped_count += 1
+            rebuilt = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+            out.append((pno, rebuilt))
+        return out, stripped_count
 
     # ======================================================
     # PDF EXTRACTION
@@ -1553,6 +1776,7 @@ class InputExtractor:
             ) from exc
 
         pages: list[str] = []
+        raw_page_entries: list[tuple[int, str, str]] = []  # (page_no, header_tag, body)
 
         typed_pages = 0
         ocr_pages = 0
@@ -1560,6 +1784,14 @@ class InputExtractor:
         equations_found = 0
         tables_found = 0
         remaining_eq_budget = self.MAX_PDF_EQUATION_CROPS
+
+        empty_pages: list[int] = []
+        low_volume_pages: list[int] = []
+        ocr_fallback_pages: list[int] = []
+        failed_pages: list[dict] = []
+        equation_extraction_failures = 0
+        table_extraction_failures = 0
+        multi_column_pages: list[int] = []
 
         total_pages = len(
             document
@@ -1595,9 +1827,25 @@ class InputExtractor:
                     >= self.MIN_TYPED_CHARS_PER_PAGE
                 ):
 
-                    page_tables, table_rects = self._extract_page_tables(page)
+                    try:
+                        page_tables, table_rects = self._extract_page_tables(page)
+                    except Exception as exc:
+                        table_extraction_failures += 1
+                        logger.warning("Table extraction failed on page %d: %s", page_number, exc)
+                        page_tables, table_rects = [], []
 
-                    if table_rects:
+                    col_lines, is_multi_col = self._extract_column_aware_lines(
+                        page,
+                        blocked_rects=table_rects,
+                    )
+                    if is_multi_col:
+                        multi_column_pages.append(page_number)
+                        col_raw = "\n".join(txt for _, txt in col_lines)
+                        cleaned_text = (
+                            self._remove_repeated_page_noise(col_raw).strip()
+                            or cleaned_text
+                        )
+                    elif table_rects:
                         dedup_raw = self._extract_text_excluding_rects(
                             page, table_rects
                         )
@@ -1606,11 +1854,16 @@ class InputExtractor:
                             or cleaned_text
                         )
 
-                    page_equations, eq_crops = self._extract_page_equations(
-                        page,
-                        table_rects=table_rects,
-                        remaining_budget=remaining_eq_budget,
-                    )
+                    try:
+                        page_equations, eq_crops = self._extract_page_equations(
+                            page,
+                            table_rects=table_rects,
+                            remaining_budget=remaining_eq_budget,
+                        )
+                    except Exception as exc:
+                        equation_extraction_failures += 1
+                        logger.warning("Equation extraction failed on page %d: %s", page_number, exc)
+                        page_equations, eq_crops = [], 0
                     remaining_eq_budget = max(0, remaining_eq_budget - eq_crops)
 
                     if page_equations:
@@ -1619,31 +1872,23 @@ class InputExtractor:
                             table_rects=table_rects,
                             eq_entries=page_equations,
                         )
-                        page_text = (
-                            f"[Page {page_number}]\n"
-                            f"{interleaved}"
-                        )
+                        body_text = interleaved
                         equations_found += len(page_equations)
-
                     else:
-
-                        page_text = (
-                            f"[Page {page_number}]\n"
-                            f"{cleaned_text}"
-                        )
+                        body_text = cleaned_text
 
                     if page_tables:
-                        page_text = (
-                            page_text.rstrip()
+                        body_text = (
+                            body_text.rstrip()
                             + "\n\n"
                             + "\n\n".join(page_tables)
                         )
                         tables_found += len(page_tables)
 
-                    pages.append(
-                        page_text
-                    )
+                    if len(body_text.strip()) < 60:
+                        low_volume_pages.append(page_number)
 
+                    raw_page_entries.append((page_number, f"[Page {page_number}]", body_text))
                     typed_pages += 1
 
                     continue
@@ -1661,6 +1906,7 @@ class InputExtractor:
                 if not has_embedded_image:
 
                     blank_pages += 1
+                    empty_pages.append(page_number)
 
                     continue
 
@@ -1684,7 +1930,7 @@ class InputExtractor:
                     page_image = self._pixmap_to_pil(pixmap)
 
                 except Exception as exc:
-
+                    failed_pages.append({"page": page_number, "stage": "render", "error": str(exc)})
                     raise ValueError(
                         "Could not render PDF "
                         f"page {page_number}: "
@@ -1705,13 +1951,13 @@ class InputExtractor:
                     )
 
                 except RuntimeError as exc:
-
+                    failed_pages.append({"page": page_number, "stage": "ocr", "error": str(exc)})
                     raise ValueError(
                         str(exc)
                     ) from exc
 
                 except Exception as exc:
-
+                    failed_pages.append({"page": page_number, "stage": "ocr", "error": str(exc)})
                     raise ValueError(
                         "Could not OCR PDF "
                         f"page {page_number}: "
@@ -1751,11 +1997,16 @@ class InputExtractor:
                         page_number,
                     )
 
-                    equation_lines = (
-                        self._detect_equations(
-                            page_image
+                    try:
+                        equation_lines = (
+                            self._detect_equations(
+                                page_image
+                            )
                         )
-                    )
+                    except Exception as exc:
+                        equation_extraction_failures += 1
+                        logger.warning("OCR page equation extraction failed on page %d: %s", page_number, exc)
+                        equation_lines = []
 
                 if equation_lines:
 
@@ -1786,22 +2037,31 @@ class InputExtractor:
                 # ==========================================
 
                 if ocr_text:
-
-                    pages.append(
-                        f"[Page {page_number} "
-                        f"- scanned, OCR]\n"
-                        f"{ocr_text}"
+                    if len(ocr_text.strip()) < 60:
+                        low_volume_pages.append(page_number)
+                    ocr_fallback_pages.append(page_number)
+                    raw_page_entries.append(
+                        (page_number, f"[Page {page_number} - scanned, OCR]", ocr_text)
                     )
-
                     ocr_pages += 1
 
                 else:
 
                     blank_pages += 1
+                    empty_pages.append(page_number)
 
         finally:
 
             document.close()
+
+        # Strip identical running headers/footers across multi-page PDFs.
+        stripped_entries, repeated_stripped = self._strip_repeated_headers_footers(
+            [(pno, body) for pno, _, body in raw_page_entries]
+        )
+        headers_by_pno = {pno: hdr for pno, hdr, _ in raw_page_entries}
+        for pno, body in stripped_entries:
+            if body.strip():
+                pages.append(f"{headers_by_pno[pno]}\n{body}")
 
         # ==================================================
         # ASSEMBLE PDF
@@ -1840,6 +2100,16 @@ class InputExtractor:
                 "tables_found": (
                     tables_found
                 ),
+                "diagnostics": {
+                    "empty_pages": empty_pages,
+                    "low_volume_pages": low_volume_pages,
+                    "ocr_fallback_pages": ocr_fallback_pages,
+                    "failed_pages": failed_pages,
+                    "equation_extraction_failures": equation_extraction_failures,
+                    "table_extraction_failures": table_extraction_failures,
+                    "multi_column_pages": multi_column_pages,
+                    "repeated_headers_footers_stripped": repeated_stripped,
+                },
             },
         )
 
@@ -1943,6 +2213,16 @@ class InputExtractor:
                 "source_type": "docx",
                 "tables_found": tables_found,
                 "paragraph_count": paragraph_count,
+                "diagnostics": {
+                    "empty_pages": [],
+                    "low_volume_pages": [],
+                    "ocr_fallback_pages": [],
+                    "failed_pages": [],
+                    "equation_extraction_failures": 0,
+                    "table_extraction_failures": 0,
+                    "multi_column_pages": [],
+                    "repeated_headers_footers_stripped": 0,
+                },
             },
         )
 

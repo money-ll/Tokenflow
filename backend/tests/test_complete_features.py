@@ -302,3 +302,72 @@ def test_llm_compare_computes_answer_metrics_and_savings():
     assert validated.summary.answer_rouge1_f1 == 1.0
     assert validated.summary.answer_rougeL_f1 == 1.0
     assert validated.summary.estimated_cost_saved_per_1k_usd > 0
+
+
+def test_pipeline_protects_algorithms_and_tables_without_inflating_eq_count():
+    raw = (
+        "Introduction explains the pipeline.\n\n"
+        "Algorithm 6 Text Compression\n"
+        "Require: Text string T, threshold θ\n"
+        "Ensure: Compressed text string\n"
+        "1: if sim(si, sj) ≥ θ then\n"
+        "2: return Tcompressed\n\n"
+        "[Table]\n"
+        "| Tool | Purpose |\n"
+        "| --- | --- |\n"
+        "| PyMuPDF | PDF extraction |\n\n"
+        "Equation: E = mc^2\n\n"
+        "Conclusion wraps up the document with filler details about office cafeterias and parking spaces."
+    )
+    pipe = TokenFlowPipeline()
+    res = pipe._optimize_extracted(
+        filename="algo.txt",
+        raw_text=raw,
+        source_meta={"source_type": "text", "math_extraction_used": True, "tables_found": 1},
+        target_reduction=0.65,
+    )
+    opt = res["optimized_text"]
+    assert res["metrics"]["equations_preserved"] == 1
+    assert "if sim(si, sj) ≥ θ then" in opt
+    assert "| PyMuPDF | PDF extraction |" in opt
+    assert "$$E = mc^2$$" in opt
+
+
+def test_section_selector_skips_toc_entry():
+    from app.services.section_selector import SectionSelector
+
+    doc = (
+        "[Page 5]\nTable Of Content\n"
+        "1 INTRODUCTION 1\n"
+        "2 LITERATURE REVIEW 4\n\n"
+        "[Page 9]\n1. INTRODUCTION\n"
+        "TokenFlow is a multimodal token optimization middleware designed to reduce LLM token usage "
+        "and operational costs while preserving semantic integrity across text, PDFs, and images.\n\n"
+        "[Page 12]\n2. LITERATURE REVIEW\n"
+        "Previous approaches include Tesseract OCR, LayoutLM, BART, and LLMLingua."
+    )
+    sel = SectionSelector()
+    assert sel.detect_requested_section("only introduction") == "introduction"
+    extracted = sel.extract_section(doc, "introduction")
+    assert extracted is not None
+    assert "multimodal token optimization middleware" in extracted
+    assert "Table Of Content" not in extracted
+
+
+def test_abstractive_summarizer_preserves_placeholders():
+    from app.services.abstractive import AbstractiveSummarizer
+
+    summ = AbstractiveSummarizer()
+    orig_sub = summ._summarize_prose
+    summ._summarize_prose = lambda txt, tr=0.45: ("Short prose summary.", True, None)
+    try:
+        long_prose = " ".join(["word"] * 50)
+        text = f"{long_prose}\nTFPROTECTEDSTART0TFPROTECTEDEND.\n{long_prose}"
+        out, applied, err = summ.summarize(text, target_reduction=0.5)
+    finally:
+        summ._summarize_prose = orig_sub
+
+    assert applied is True
+    assert err is None
+    assert "TFPROTECTEDSTART0TFPROTECTEDEND." in out
+    assert out.count("Short prose summary.") == 2
