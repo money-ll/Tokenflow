@@ -36,9 +36,12 @@ Heavy models are lazy-loaded.
 from __future__ import annotations
 
 import io
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 import numpy as np
 from PIL import (
@@ -209,7 +212,7 @@ class ImageProcessor:
                     description=description,
                     meta={
                         "scores": scores,
-                        "recognizer": "BLIP",
+                        "recognizer": "Florence-2",
                         "fallback_from": (
                             "TrOCR + EasyOCR"
                         ),
@@ -271,7 +274,7 @@ class ImageProcessor:
                     meta={
                         "scores": scores,
                         "recognizer": (
-                            "EasyOCR + BLIP"
+                            "EasyOCR + Florence-2"
                             if description
                             else "EasyOCR"
                         ),
@@ -304,7 +307,7 @@ class ImageProcessor:
                     description=description,
                     meta={
                         "scores": scores,
-                        "recognizer": "BLIP",
+                        "recognizer": "Florence-2",
                         "easyocr_attempted": True,
                     },
                 )
@@ -331,12 +334,26 @@ class ImageProcessor:
             confidence,
         ):
 
-            # OCR succeeded, but the image may still be a
-            # designed graphic (text overlaid on a photo)
-            # rather than a plain document. Also generate a
-            # visual description so both are available -
-            # this is best-effort: if captioning fails or
-            # is unavailable, we still return the OCR text.
+            # Plain black/gray text documents and screenshots don't need
+            # Florence-2 captioning — skipping it saves 1.5s–18s and avoids
+            # duplicating the OCR text. Colorful graphics, mixed, and
+            # contextual images still get a best-effort description.
+
+            if (
+                image_type == "printed"
+                and self._is_plain_document(image, scores)
+            ):
+                return ImageProcessResult(
+                    text=text,
+                    source_type="printed",
+                    confidence=confidence,
+                    has_text=True,
+                    description=None,
+                    meta={
+                        "scores": scores,
+                        "recognizer": "EasyOCR",
+                    },
+                )
 
             description = (
                 self._safe_caption(
@@ -359,7 +376,7 @@ class ImageProcessor:
                 meta={
                     "scores": scores,
                     "recognizer": (
-                        "EasyOCR + BLIP"
+                        "EasyOCR + Florence-2"
                         if description
                         else "EasyOCR"
                     ),
@@ -422,7 +439,7 @@ class ImageProcessor:
                 description=description,
                 meta={
                     "scores": scores,
-                    "recognizer": "BLIP",
+                    "recognizer": "Florence-2",
                     "easyocr_attempted": True,
                 },
             )
@@ -646,6 +663,8 @@ class ImageProcessor:
 
             edge_density = 0.0
 
+        mean_chroma, light_bg_ratio = self._compute_colorfulness(image)
+
         scores = {
             "ink_ratio": round(
                 ink_ratio,
@@ -658,6 +677,14 @@ class ImageProcessor:
             "edge_density": round(
                 edge_density,
                 2,
+            ),
+            "mean_chroma": round(
+                mean_chroma,
+                2,
+            ),
+            "light_bg_ratio": round(
+                light_bg_ratio,
+                4,
             ),
         }
 
@@ -704,11 +731,18 @@ class ImageProcessor:
         # ----------------------------------------------------
 
         if (
-            ink_ratio
-            < self.PHOTO_INK_RATIO
-            and
-            mean_variance
-            < 1200
+            (
+                ink_ratio
+                < self.PHOTO_INK_RATIO
+                and
+                mean_variance
+                < 1200
+            )
+            or (
+                mean_chroma >= 20.0
+                and light_bg_ratio < 0.65
+                and mean_variance < 2500
+            )
         ):
 
             return "photo", scores
@@ -735,6 +769,37 @@ class ImageProcessor:
 
         return "contextual", scores
 
+    @staticmethod
+    def _compute_colorfulness(image: Image.Image) -> Tuple[float, float]:
+        """Compute mean RGB chroma and light-background ratio on a small thumbnail."""
+        thumb = image.convert("RGB").copy()
+        thumb.thumbnail((256, 256))
+        rgb = np.asarray(thumb, dtype=np.int16)
+        if rgb.size == 0:
+            return 0.0, 0.0
+        chroma = rgb.max(axis=2) - rgb.min(axis=2)
+        mean_chroma = float(chroma.mean())
+        gray = np.asarray(thumb.convert("L"), dtype=np.uint8)
+        light_bg_ratio = float((gray >= 200).mean())
+        return mean_chroma, light_bg_ratio
+
+    def _is_plain_document(
+        self,
+        image: Image.Image,
+        scores: Dict[str, float],
+    ) -> bool:
+        mean_chroma = scores.get("mean_chroma")
+        light_bg_ratio = scores.get("light_bg_ratio")
+        if mean_chroma is None or light_bg_ratio is None:
+            mean_chroma, light_bg_ratio = self._compute_colorfulness(image)
+        return (
+            mean_chroma < 12.0
+            and (
+                light_bg_ratio >= 0.65
+                or scores.get("ink_ratio", 1.0) <= 0.35
+            )
+        )
+
     # ========================================================
     # PRINTED OCR
     # ========================================================
@@ -754,46 +819,22 @@ class ImageProcessor:
 
             return "", 0.0
 
-        # ----------------------------------------------------
-        # FIRST PASS
-        #
-        # Always start with the original image.
-        # ----------------------------------------------------
-
-        variants = [image]
-
-        # ----------------------------------------------------
-        # OPTIONAL SECOND PASS
-        #
-        # Only document-like inputs should get the
-        # preprocessing pass.
-        #
-        # Photos/artwork skip it completely.
-        # ----------------------------------------------------
-
-        if allow_preprocessed:
-
-            variants.append(
-                self._preprocess_for_printed(
-                    image
-                )
-            )
-
+        # Run Pass 1 on the original image first, and only spend time
+        # deskewing/preprocessing for Pass 2 if Pass 1 was not reliable.
+        total_passes = 2 if allow_preprocessed else 1
         best_text = ""
         best_confidence = 0.0
 
-        for index, candidate in enumerate(
-            variants,
-            start=1,
-        ):
+        for index in range(1, total_passes + 1):
+            candidate = (
+                image
+                if index == 1
+                else self._preprocess_for_printed(image)
+            )
 
             try:
 
-                print(
-                    f"[OCR] Printed OCR pass "
-                    f"{index}/{len(variants)}",
-                    flush=True,
-                )
+                logger.debug("[OCR] Printed OCR pass %d/%d", index, total_passes)
 
                 text = (
                     self._printed.recognize(
@@ -806,11 +847,7 @@ class ImageProcessor:
 
             except Exception as exc:
 
-                print(
-                    f"[OCR] Printed OCR pass "
-                    f"{index} failed: {exc}",
-                    flush=True,
-                )
+                logger.warning("[OCR] Printed OCR pass %d failed: %s", index, exc)
 
                 continue
 
@@ -909,7 +946,7 @@ class ImageProcessor:
         import time
 
         try:
-            print("[PHOTO] Captioning started...", flush=True)
+            logger.debug("[PHOTO] Captioning started...")
 
             start = time.perf_counter()
 
@@ -919,23 +956,14 @@ class ImageProcessor:
 
             elapsed = time.perf_counter() - start
 
-            print(
-                f"[PHOTO] Captioning completed in {elapsed:.2f}s",
-                flush=True,
-            )
-
             description = self._clean_text(description)
-
-            print(
-                f"[PHOTO] Caption result: {description[:200]}",
-                flush=True,
-            )
+            logger.info("[PHOTO] Captioning completed in %.2fs", elapsed)
 
             if len(description.strip()) >= self.MIN_USEFUL_CHARS:
                 return description
 
         except Exception as exc:
-            print(f"[PHOTO] Captioning unavailable: {exc}", flush=True)
+            logger.warning("[PHOTO] Captioning unavailable: %s", exc)
 
         return ""
 

@@ -21,11 +21,15 @@ Optimization goals:
 The main performance bottleneck is EasyOCR inference itself.
 """
 
+import logging
 import os
+import threading
 import time
 
 import numpy as np
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 
 class PrintedTextRecognizer:
@@ -89,7 +93,9 @@ class PrintedTextRecognizer:
     # full-resolution retry pass so slow. Batching this has no
     # effect on what gets detected/recognized -- same results,
     # far less overhead.
-    RECOGNITION_BATCH_SIZE = 8
+    RECOGNITION_BATCH_SIZE = int(
+        os.environ.get("OCR_RECOGNITION_BATCH_SIZE", "16")
+    )
 
     def __init__(self):
 
@@ -102,6 +108,7 @@ class PrintedTextRecognizer:
         # Cache CUDA status so status() does not repeatedly
         # perform GPU detection.
         self._cuda_checked = False
+        self._load_lock = threading.Lock()
 
     # ========================================================
     # MODEL INITIALIZATION
@@ -112,57 +119,53 @@ class PrintedTextRecognizer:
         if self._reader is not None:
             return
 
-        start = time.perf_counter()
+        with self._load_lock:
+            if self._reader is not None:
+                return
 
-        try:
+            start = time.perf_counter()
 
-            import easyocr
+            try:
 
-        except ImportError as exc:
+                import easyocr
 
-            raise RuntimeError(
-                "Scanned-PDF OCR fallback requires 'easyocr'. "
-                "Install it with: pip install easyocr"
-            ) from exc
+            except ImportError as exc:
 
-        # ----------------------------------------------------
-        # Detect GPU once.
-        # ----------------------------------------------------
+                raise RuntimeError(
+                    "Scanned-PDF OCR fallback requires 'easyocr'. "
+                    "Install it with: pip install easyocr"
+                ) from exc
 
-        self._gpu = self._detect_gpu()
+            # ----------------------------------------------------
+            # Detect GPU once.
+            # ----------------------------------------------------
 
-        print()
-        print("=" * 60)
-        print("INITIALIZING EASYOCR")
-        print(
-            f"GPU enabled: {self._gpu}"
-        )
-        print(
-            f"Canvas size: {self.OCR_CANVAS_SIZE}"
-        )
-        print("=" * 60)
+            self._gpu = self._detect_gpu()
 
-        # ----------------------------------------------------
-        # Load EasyOCR exactly once.
-        # ----------------------------------------------------
+            logger.info(
+                "Initializing EasyOCR (gpu=%s, canvas_size=%s)",
+                self._gpu,
+                self.OCR_CANVAS_SIZE,
+            )
 
-        self._reader = easyocr.Reader(
-            self.LANGUAGES,
-            gpu=self._gpu,
-            verbose=False,
-        )
+            # ----------------------------------------------------
+            # Load EasyOCR exactly once.
+            # ----------------------------------------------------
 
-        self._initialization_time = (
-            time.perf_counter() - start
-        )
+            self._reader = easyocr.Reader(
+                self.LANGUAGES,
+                gpu=self._gpu,
+                verbose=False,
+            )
 
-        print(
-            f"EasyOCR initialization: "
-            f"{self._initialization_time:.2f}s"
-        )
+            self._initialization_time = (
+                time.perf_counter() - start
+            )
 
-        print("=" * 60)
-        print()
+            logger.info(
+                "EasyOCR initialized in %.2fs",
+                self._initialization_time,
+            )
 
     # ========================================================
     # GPU DETECTION
@@ -189,26 +192,17 @@ class PrintedTextRecognizer:
 
                     device_name = "CUDA GPU"
 
-                print(
-                    f"[OCR] CUDA available: "
-                    f"{device_name}"
-                )
+                logger.info("[OCR] CUDA available: %s", device_name)
 
             else:
 
-                print(
-                    "[OCR] CUDA unavailable - "
-                    "using CPU"
-                )
+                logger.info("[OCR] CUDA unavailable - using CPU")
 
             return available
 
         except Exception as exc:
 
-            print(
-                f"[OCR] Could not check CUDA: "
-                f"{exc}"
-            )
+            logger.warning("[OCR] Could not check CUDA: %s", exc)
 
             return False
 
@@ -357,23 +351,13 @@ class PrintedTextRecognizer:
         allow_full_resolution_retry: bool = False,
     ):
 
-        print(
-            "\n>>> PRINTED OCR "
-            "RECOGNIZE() CALLED <<<",
-            flush=True,
-        )
+        logger.debug("Printed OCR recognize() called")
 
         # ----------------------------------------------------
         # Load model only once.
         # ----------------------------------------------------
 
         self._ensure_loaded()
-
-        print(
-            ">>> EASYOCR READY - "
-            "STARTING PAGE <<<",
-            flush=True,
-        )
 
         total_start = (
             time.perf_counter()
@@ -391,12 +375,11 @@ class PrintedTextRecognizer:
             array.shape[:2]
         )
 
-        print(
-            f"[OCR] Original image: "
-            f"{original_width}x"
-            f"{original_height} "
-            f"| conversion: "
-            f"{conversion_time:.3f}s"
+        logger.debug(
+            "[OCR] Original image: %dx%d | conversion: %.3fs",
+            original_width,
+            original_height,
+            conversion_time,
         )
 
         # ----------------------------------------------------
@@ -426,27 +409,15 @@ class PrintedTextRecognizer:
 
         if resized:
 
-            print(
-                f"[OCR] Adaptive resize: "
-                f"{original_width}x"
-                f"{original_height} -> "
-                f"{ocr_width}x"
-                f"{ocr_height} "
-                f"| scale: {scale:.3f} "
-                f"| time: "
-                f"{resize_time:.3f}s"
+            logger.debug(
+                "[OCR] Adaptive resize: %dx%d -> %dx%d | scale: %.3f | time: %.3fs",
+                original_width,
+                original_height,
+                ocr_width,
+                ocr_height,
+                scale,
+                resize_time,
             )
-
-        else:
-
-            print(
-                "[OCR] Adaptive resize: "
-                "not required"
-            )
-
-        # ----------------------------------------------------
-        # Determine OCR mode
-        # ----------------------------------------------------
 
         fast_mode = (
             self._fast_mode_enabled()
@@ -454,9 +425,7 @@ class PrintedTextRecognizer:
 
         if fast_mode:
 
-            print(
-                "[OCR] FAST MODE: enabled"
-            )
+            logger.debug("[OCR] FAST MODE: enabled")
 
         # ----------------------------------------------------
         # EasyOCR inference
@@ -624,9 +593,8 @@ class PrintedTextRecognizer:
 
             retry_start = time.perf_counter()
 
-            print(
-                "[OCR] 0 blocks detected on resized "
-                "image - document retry enabled"
+            logger.info(
+                "[OCR] 0 blocks detected on resized image - retrying at canvas 1800"
             )
 
             # Do NOT return to the original 5813x4300 size.
@@ -682,10 +650,10 @@ class PrintedTextRecognizer:
                 - retry_start
             )
 
-            print(
-                f"[OCR] Document retry: "
-                f"{len(lines)} block(s) recovered "
-                f"({retry_time:.3f}s)"
+            logger.info(
+                "[OCR] Document retry: %d block(s) recovered (%.3fs)",
+                len(lines),
+                retry_time,
             )
 
         text = "\n".join(
@@ -706,71 +674,20 @@ class PrintedTextRecognizer:
         # Profiling
         # ----------------------------------------------------
 
-        print(
-            f"[OCR] EasyOCR inference: "
-            f"{inference_time:.3f}s"
+        logger.debug(
+            "[OCR] inference=%.3fs post=%.3fs retry=%.3fs total=%.3fs blocks=%d chars=%d",
+            inference_time,
+            post_time - retry_time,
+            retry_time,
+            total_time,
+            len(lines),
+            len(text),
         )
 
-        print(
-            f"[OCR] Post-processing: "
-            f"{(post_time - retry_time):.3f}s"
-        )
-
-        if retry_time:
-            print(
-                f"[OCR] Full-resolution retry OCR: "
-                f"{retry_time:.3f}s"
-            )
-
-        print(
-            f"[OCR] Total page OCR: "
-            f"{total_time:.3f}s"
-        )
-
-        print(
-            f"[OCR] Detected text blocks: "
-            f"{len(lines)}"
-        )
-
-        print(
-            f"[OCR] Extracted characters: "
-            f"{len(text)}"
-        )
-
-        # ----------------------------------------------------
-        # Performance classification
-        # ----------------------------------------------------
-
-        if inference_time >= (
-            self.VERY_SLOW_THRESHOLD
-        ):
-
-            print(
-                "[OCR] WARNING: "
-                "Very slow OCR page "
-                f"({inference_time:.2f}s)"
-            )
-
-        elif inference_time >= (
-            self.SLOW_THRESHOLD
-        ):
-
-            print(
-                "[OCR] NOTICE: "
-                "Slow OCR page "
-                f"({inference_time:.2f}s)"
-            )
-
-        else:
-
-            print(
-                "[OCR] Performance: "
-                "normal"
-            )
-
-        print(
-            "-" * 60
-        )
+        if inference_time >= self.VERY_SLOW_THRESHOLD:
+            logger.warning("[OCR] Very slow OCR page (%.2fs)", inference_time)
+        elif inference_time >= self.SLOW_THRESHOLD:
+            logger.info("[OCR] Slow OCR page (%.2fs)", inference_time)
 
         return text
 

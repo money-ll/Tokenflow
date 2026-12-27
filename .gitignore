@@ -11,6 +11,7 @@ huggingface.env
 __pycache__/
 *.py[cod]
 *.pyo
+.pytest_cache/
 
 # Frontend
 node_modules/
@@ -28,3 +29,4 @@ Thumbs.db
 tokenflow/
 tokenflow.zip
 .vscode
+backend/data/

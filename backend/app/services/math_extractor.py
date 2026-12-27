@@ -22,6 +22,7 @@ objects containing:
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -363,18 +364,47 @@ class Pix2TexConverter:
 
     def __init__(self):
         self._model = None
+        self._load_lock = threading.Lock()
 
     def _load(self):
 
         if self._model is None:
+            with self._load_lock:
+                if self._model is None:
+                    import torch
+                    from munch import Munch
+                    from pix2tex.cli import LatexOCR
 
-            logger.info(
-                "Loading Pix2Tex LatexOCR model..."
-            )
+                    use_cuda = torch.cuda.is_available()
+                    logger.info(
+                        "Loading Pix2Tex LatexOCR model (device=%s)...",
+                        "cuda" if use_cuda else "cpu",
+                    )
 
-            from pix2tex.cli import LatexOCR
-
-            self._model = LatexOCR()
+                    args = Munch(
+                        {
+                            "config": "settings/config.yaml",
+                            "checkpoint": "checkpoints/weights.pth",
+                            "no_cuda": not use_cuda,
+                            "no_resize": False,
+                        }
+                    )
+                    # pix2tex/cli.py sets the root logger to FATAL; restore it after init.
+                    root_logger = logging.getLogger()
+                    prev_level = root_logger.level
+                    try:
+                        self._model = LatexOCR(arguments=args)
+                    except Exception as exc:
+                        if not use_cuda:
+                            raise
+                        logger.warning(
+                            "Pix2Tex CUDA init failed (%s); falling back to CPU.",
+                            exc,
+                        )
+                        args["no_cuda"] = True
+                        self._model = LatexOCR(arguments=args)
+                    finally:
+                        root_logger.setLevel(prev_level)
 
         return self._model
 

@@ -48,7 +48,7 @@ class HandwritingRecognizer:
     GPU_BATCH_SIZE = int(
         os.environ.get(
             "HANDWRITING_GPU_BATCH_SIZE",
-            "4",
+            "8",
         )
     )
 
@@ -161,31 +161,16 @@ class HandwritingRecognizer:
                 torch.backends.cudnn.benchmark = True
 
             # ----------------------------------------------------------
-            # PROCESSOR
+            # PROCESSOR & MODEL (safetensors-first to avoid CVE-2025-32434
+            # torch<2.6 restriction on pickle .bin weights)
             # ----------------------------------------------------------
 
-            try:
-
-                self._processor = TrOCRProcessor.from_pretrained(
+            self._processor, self._model = (
+                self._load_model_with_safetensors(
                     self.MODEL_NAME,
-                    use_fast=True,
+                    TrOCRProcessor,
+                    VisionEncoderDecoderModel,
                 )
-
-            except (TypeError, ValueError):
-
-                # Compatibility with older Transformers versions.
-                self._processor = TrOCRProcessor.from_pretrained(
-                    self.MODEL_NAME,
-                )
-
-            # ----------------------------------------------------------
-            # MODEL
-            # ----------------------------------------------------------
-
-            self._model = VisionEncoderDecoderModel.from_pretrained(
-                self.MODEL_NAME,
-                torch_dtype=self._dtype,
-                low_cpu_mem_usage=True,
             )
 
             self._model.to(self._device)
@@ -225,6 +210,100 @@ class HandwritingRecognizer:
                             pass
 
             self._loaded = True
+
+    @staticmethod
+    def _load_processor(model_name: str, processor_cls):
+        try:
+            return processor_cls.from_pretrained(
+                model_name,
+                use_fast=True,
+            )
+        except (TypeError, ValueError):
+            return processor_cls.from_pretrained(model_name)
+
+    @staticmethod
+    def _find_local_safetensors_snapshot(model_name: str):
+        """
+        Find a local HF cache snapshot containing model.safetensors and
+        another (or same) snapshot containing config.json.
+        """
+        from pathlib import Path
+
+        hub_dir = Path(
+            os.environ.get(
+                "HUGGINGFACE_HUB_CACHE",
+                os.path.expanduser("~/.cache/huggingface/hub"),
+            )
+        )
+        repo_dir = hub_dir / f"models--{model_name.replace('/', '--')}"
+        snapshots_dir = repo_dir / "snapshots"
+        if not snapshots_dir.is_dir():
+            return None, None
+
+        safetensors_path = None
+        config_dir = None
+        for snap in snapshots_dir.iterdir():
+            if not snap.is_dir():
+                continue
+            st = snap / "model.safetensors"
+            if st.is_file() and safetensors_path is None:
+                safetensors_path = st
+            if (snap / "config.json").is_file() and config_dir is None:
+                config_dir = snap
+        return safetensors_path, config_dir
+
+    def _load_model_with_safetensors(
+        self,
+        model_name: str,
+        processor_cls,
+        model_cls,
+    ):
+        candidates = [model_name]
+        fallback_model = "microsoft/trocr-base-handwritten"
+        if model_name != fallback_model:
+            candidates.append(fallback_model)
+
+        last_exc = None
+        for candidate in candidates:
+            # 1. Standard Hub/cache load preferring safetensors.
+            try:
+                processor = self._load_processor(candidate, processor_cls)
+                model = model_cls.from_pretrained(
+                    candidate,
+                    torch_dtype=self._dtype,
+                    low_cpu_mem_usage=True,
+                    use_safetensors=True,
+                )
+                return processor, model
+            except (OSError, ValueError) as exc:
+                last_exc = exc
+
+            # 2. Local snapshot scan: handles cases where refs/main points to
+            # a .bin snapshot while another cached snapshot holds model.safetensors.
+            st_path, config_dir = self._find_local_safetensors_snapshot(candidate)
+            if st_path is not None and config_dir is not None:
+                try:
+                    from safetensors.torch import load_file as load_safetensors
+
+                    processor = self._load_processor(str(config_dir), processor_cls)
+                    state_dict = load_safetensors(str(st_path))
+                    model = model_cls.from_pretrained(
+                        str(config_dir),
+                        state_dict=state_dict,
+                        torch_dtype=self._dtype,
+                    )
+                    print(
+                        f"[HANDWRITING] Loaded {candidate} from local "
+                        f"safetensors snapshot: {st_path.name}",
+                        flush=True,
+                    )
+                    return processor, model
+                except Exception as exc:
+                    last_exc = exc
+
+        raise RuntimeError(
+            f"Could not load TrOCR model via safetensors ({model_name}): {last_exc}"
+        ) from last_exc
 
     # ==================================================================
     # PUBLIC API

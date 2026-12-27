@@ -56,6 +56,8 @@ import io
 import logging
 import os
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 import pymupdf
@@ -93,6 +95,10 @@ class InputExtractor:
         ".txt",
     }
 
+    SUPPORTED_DOCX = {
+        ".docx",
+    }
+
     SUPPORTED_PDF = {
         ".pdf",
     }
@@ -101,10 +107,13 @@ class InputExtractor:
         ".png",
         ".jpg",
         ".jpeg",
+        ".tif",
+        ".tiff",
     }
 
     SUPPORTED = (
         SUPPORTED_TEXT
+        | SUPPORTED_DOCX
         | SUPPORTED_PDF
         | SUPPORTED_IMAGE
     )
@@ -117,7 +126,7 @@ class InputExtractor:
 
     DEFAULT_OCR_RENDER_DPI = 120
 
-    VECTOR_RENDER_DPI = 180
+    VECTOR_RENDER_DPI = 140
 
     # ======================================================
     # MATH SETTINGS
@@ -125,10 +134,33 @@ class InputExtractor:
 
     MIN_EQUATION_WIDTH = 30
     MIN_EQUATION_HEIGHT = 15
+    MAX_PDF_EQUATION_CROPS = int(os.environ.get("MAX_PDF_EQUATION_CROPS", "25"))
+
+    _MATH_FONT_RE = re.compile(
+        r"(?:^|[-+])(?:CMMI|CMSY|CMEX|MSAM|MSBM|CambriaMath|STIX|Symbol|MTExtra|Euclid|Math|LMMath)",
+        re.IGNORECASE,
+    )
+    _EQ_TAG_RE = re.compile(r"^\(\d+(?:\.\d+)*\)$")
+    _ALGO_LINE_RE = re.compile(r"^(?:\d+:\s|Algorithm\s+\d+|Require:|Ensure:)")
+    _DISPLAY_MATH_OP_RE = re.compile(
+        r"[=≤≥≈≠∑∏∫√×÷∈]|\\frac|\barg\s*max\b|\bsoftmax\b"
+    )
 
     STATUS_BAR_RE = re.compile(
         r"^\d{1,2}[.:*]\d{2}\b"
     )
+
+    _MATH_TERMS = {
+        "sin", "cos", "tan", "log", "exp", "lim", "sum", "max", "min",
+        "sqrt", "frac", "left", "right", "mathrm", "text", "operatorname",
+        "cosine", "similarity", "softmax", "logit", "logits", "probability",
+        "formula", "equation", "average", "score",
+    }
+
+    @classmethod
+    def _count_prose_words(cls, text: str) -> int:
+        words = re.findall(r"[A-Za-z]{4,}", text)
+        return sum(1 for w in words if w.lower() not in cls._MATH_TERMS)
 
     # ======================================================
     # INITIALIZATION
@@ -182,8 +214,8 @@ class InputExtractor:
         if ext not in self.SUPPORTED:
 
             raise ValueError(
-                "Only .txt, .pdf, and "
-                ".png/.jpg/.jpeg files "
+                "Only .txt, .docx, .pdf, and "
+                ".png/.jpg/.jpeg/.tif/.tiff files "
                 "are currently supported."
             )
 
@@ -203,6 +235,16 @@ class InputExtractor:
                 {
                     "source_type": "text",
                 },
+            )
+
+        # --------------------------------------------------
+        # DOCX
+        # --------------------------------------------------
+
+        if ext in self.SUPPORTED_DOCX:
+
+            return self._extract_docx(
+                content
             )
 
         # --------------------------------------------------
@@ -351,8 +393,8 @@ class InputExtractor:
         )
 
         core = re.sub(
-            r"[{}\[\]()]",
-            "",
+            r"[{}\[\]()~]",
+            " ",
             core,
         )
 
@@ -362,6 +404,25 @@ class InputExtractor:
         if re.fullmatch(
             r"\d+",
             core,
+        ):
+            return False
+
+        # Reject Pix2Tex outputs that read like ordinary English sentences
+        # (e.g. "{\mathrm{Achileve}}\geq80^{9}{\mathrm{~accuracy~in~...}}")
+        # unless they contain strong structural math commands.
+        has_structural_math = bool(
+            re.search(
+                r"\\(?:frac|sum|int|sqrt|prod|lim)\b",
+                latex,
+            )
+        )
+        if not has_structural_math and cls._count_prose_words(core) >= 4:
+            return False
+
+        # Reject corrupted Pix2Tex layout-noise outputs.
+        if re.search(
+            r"\\(?:phantom|enspace|coprod)\b|_\{?\\!|\\underline\{\{\{|\\scriptsize~",
+            latex,
         ):
             return False
 
@@ -447,57 +508,86 @@ class InputExtractor:
 
         return not stack
 
+    def _detect_single_equation(
+        self,
+        image: Image.Image,
+    ) -> str:
+        """
+        Run Pix2Tex on a single tightly-cropped PDF equation band without
+        falling back to OpenCV region detection.
+        """
+        try:
+            result = self._math_extractor.extract_full_image(image)
+        except Exception as exc:
+            logger.warning("Single-equation Pix2Tex failed: %s", exc)
+            return ""
+        if result is None:
+            return ""
+        latex = result.latex.strip()
+        if not self._looks_like_math(latex, result.bbox, image.size):
+            return ""
+        return latex
+
+    @staticmethod
+    def _spans_to_simple_latex(spans: list[dict]) -> str:
+        """
+        Convert a single-line typed equation's PyMuPDF spans into clean
+        LaTeX with accurate subscripts/superscripts (zero Pix2Tex noise).
+        """
+        valid = [sp for sp in spans if sp.get("text", "")]
+        if not valid:
+            return ""
+        base_size = max(float(sp.get("size", 10.0)) for sp in valid)
+        # Estimate vertical midline using only full-size spans.
+        base_spans = [
+            sp for sp in valid if float(sp.get("size", 10.0)) > base_size * 0.80
+        ] or valid
+        mid_y = sum(
+            (sp["bbox"][1] + sp["bbox"][3]) / 2.0 for sp in base_spans
+        ) / len(base_spans)
+
+        parts: list[tuple[str, str]] = []
+        for sp in valid:
+            raw = sp.get("text", "")
+            size = float(sp.get("size", 10.0))
+            bbox = sp.get("bbox", (0, 0, 0, 0))
+            cy = (bbox[1] + bbox[3]) / 2.0
+            if size <= base_size * 0.80 and raw.strip():
+                kind = "sub" if cy > mid_y else "sup"
+            else:
+                kind = "base"
+            if parts and parts[-1][0] == kind and kind != "base":
+                parts[-1] = (kind, parts[-1][1] + raw)
+            else:
+                parts.append((kind, raw))
+
+        out: list[str] = []
+        for kind, text in parts:
+            if kind == "base":
+                out.append(text)
+            elif kind == "sub":
+                out.append(f"_{{{text.strip()}}}")
+            else:
+                out.append(f"^{{{text.strip()}}}")
+        return re.sub(r"[ \t]+", " ", "".join(out)).strip()
+
     @staticmethod
     def _has_excessive_repetition(
         text: str,
         min_chunk_length: int = 8,
         min_repeats: int = 3,
     ) -> bool:
-
-        if (
-            len(text)
-            < min_chunk_length
-        ):
+        """
+        Detect consecutive Pix2Tex degeneration loops (e.g. "x_1 x_1 x_1 ...")
+        without rejecting legitimate repeated terms in fractions/summations.
+        """
+        if len(text) < min_chunk_length:
             return False
 
-        max_chunk = min(
-            40,
-            len(text) // min_repeats,
-        )
-
-        for size in range(
-            min_chunk_length,
-            max_chunk + 1,
-        ):
-
-            seen: dict[
-                str,
-                int,
-            ] = {}
-
-            for index in range(
-                0,
-                len(text) - size + 1,
-            ):
-
-                chunk = text[
-                    index:index + size
-                ]
-
-                seen[chunk] = (
-                    seen.get(
-                        chunk,
-                        0,
-                    )
-                    + 1
-                )
-
-                if (
-                    seen[chunk]
-                    >= min_repeats
-                ):
-                    return True
-
+        if re.search(r"(.{6,40}?)(?:\s*\1){2,}", text):
+            return True
+        if re.search(r"(.{3,5}?)(?:\s*\1){3,}", text):
+            return True
         return False
 
     # ======================================================
@@ -569,6 +659,17 @@ class InputExtractor:
             len(text) < 3
             or len(text) > 350
         ):
+            return False
+
+        # Skip numbered algorithm pseudocode lines (e.g. "3: T <- len(...)").
+        if re.match(r"^\d+:\s", text) or "←" in text or "▷" in text:
+            return False
+
+        # Skip ordinary English prose lines containing a comparison symbol
+        # (e.g. "Achieve >= 80% accuracy in retrieving relevant legal sections.")
+        # before spending Pix2Tex inference on them.
+        prose_words = InputExtractor._count_prose_words(text)
+        if ("=" not in text and prose_words >= 4) or prose_words >= 6:
             return False
 
         strong_symbols = sum(
@@ -714,6 +815,10 @@ class InputExtractor:
         ):
             return True
 
+        # Never discard lines carrying math signals (e.g. "E = mc^2 + x/2").
+        if self._contains_math_signal(stripped):
+            return False
+
         if (
             len(stripped) <= 40
             and real_word_ratio < 0.35
@@ -791,7 +896,7 @@ class InputExtractor:
         # CLEAN OCR
         # --------------------------------------------------
 
-        text = (
+        raw_ocr_text = (
             self._clean_ocr_output(
                 result.text or ""
             )
@@ -799,7 +904,7 @@ class InputExtractor:
 
         text = (
             self._strip_ocr_noise(
-                text
+                raw_ocr_text
             )
         )
 
@@ -817,11 +922,20 @@ class InputExtractor:
             str
         ] = []
 
-        if (
-            text
-            and self._contains_math_signal(
-                text
+        description_mentions_math = (
+            not text
+            and bool(
+                re.search(
+                    r"\b(equation|formula|mathematical)\b",
+                    description,
+                    re.IGNORECASE,
+                )
             )
+        )
+
+        if (
+            (raw_ocr_text and self._contains_math_signal(raw_ocr_text))
+            or description_mentions_math
         ):
 
             logger.info(
@@ -1031,156 +1145,390 @@ class InputExtractor:
     # PDF EQUATION EXTRACTION
     # ======================================================
 
-    def _extract_page_equations(
+    @staticmethod
+    def _merge_math_rects(
+        items: list[tuple[tuple[float, float, float, float], str]],
+        gap_y: float = 24.0,
+    ) -> list[tuple[pymupdf.Rect, str]]:
+        """Merge vertically/horizontally adjacent math-candidate lines into unified boxes."""
+        if not items:
+            return []
+        ordered = sorted(items, key=lambda item: (item[0][1], item[0][0]))
+        merged: list[tuple[pymupdf.Rect, str]] = []
+        for bbox, text in ordered:
+            rect = pymupdf.Rect(bbox)
+            placed = False
+            for idx, (cur_rect, cur_text) in enumerate(merged):
+                v_gap = max(0.0, max(cur_rect.y0, rect.y0) - min(cur_rect.y1, rect.y1))
+                h_overlap = min(cur_rect.x1, rect.x1) - max(cur_rect.x0, rect.x0)
+                h_gap = max(0.0, -h_overlap)
+                if v_gap <= gap_y and h_gap <= 60.0:
+                    merged[idx] = (cur_rect | rect, f"{cur_text} {text}".strip())
+                    placed = True
+                    break
+            if not placed:
+                merged.append((rect, text))
+        return merged
+
+    @staticmethod
+    def _point_in_any_rect(cx: float, cy: float, rects: list[pymupdf.Rect]) -> bool:
+        return any(r.x0 <= cx <= r.x1 and r.y0 <= cy <= r.y1 for r in rects)
+
+    def _find_pdf_equation_bands(
         self,
         page,
-    ) -> list[str]:
+        table_rects: list[pymupdf.Rect] | None = None,
+    ) -> list[dict]:
         """
-        Extract equations from typed PDFs.
+        Detect display-equation vertical bands on a typed PDF page.
 
-        Native PDF text is used first to identify candidate lines.
-        Only those candidate regions are rendered and sent to Pix2Tex.
+        Groups lines whose vertical intervals overlap or sit within 6 pt so
+        multi-line fractions, summations, products, and argmax limits remain
+        a single crop box while stacked consecutive equations stay separate.
+        Right-aligned equation tags such as "(5.12)" are excluded from the
+        Pix2Tex crop box so they do not pollute LaTeX recognition.
         """
-
         try:
-
-            data = page.get_text(
-                "dict"
-            )
-
+            data = page.get_text("dict")
         except Exception:
-
             return []
 
-        candidates = []
+        blocked = table_rects or []
+        pw = page.rect.width
+        lines: list[tuple[tuple[float, float, float, float], str, bool, list[dict]]] = []
+        lefts: list[float] = []
 
-        for block in data.get(
-            "blocks",
-            [],
-        ):
-
+        for block in data.get("blocks", []):
             if block.get("type") != 0:
                 continue
 
-            for line in block.get(
-                "lines",
-                [],
-            ):
+            for line in block.get("lines", []):
+                spans = line.get("spans", [])
+                text = "".join(span.get("text", "") for span in spans).strip()
+                bbox = line.get("bbox")
+                if not (text and bbox):
+                    continue
 
-                spans = line.get(
-                    "spans",
-                    [],
+                cx = (bbox[0] + bbox[2]) / 2.0
+                cy = (bbox[1] + bbox[3]) / 2.0
+                if blocked and self._point_in_any_rect(cx, cy, blocked):
+                    continue
+
+                has_math_font = any(
+                    self._MATH_FONT_RE.search(span.get("font", ""))
+                    for span in spans
                 )
+                lines.append((bbox, text, has_math_font, spans))
+                if len(text) >= 35 and not self._ALGO_LINE_RE.match(text):
+                    lefts.append(round(bbox[0] / 4.0) * 4.0)
 
-                text = (
-                    "".join(
-                        span.get(
-                            "text",
-                            "",
-                        )
-                        for span in spans
-                    )
-                    .strip()
-                )
-
-                bbox = line.get(
-                    "bbox"
-                )
-
-                if (
-                    text
-                    and bbox
-                    and self._is_math_candidate_text(
-                        text
-                    )
-                ):
-
-                    candidates.append(
-                        (
-                            bbox,
-                            text,
-                        )
-                    )
-
-        if not candidates:
+        if not lines:
             return []
 
-        results: list[str] = []
-        seen: set[str] = set()
+        body_left = max(set(lefts), key=lefts.count) if lefts else 72.0
 
-        for bbox, _text in candidates[:12]:
+        # Group lines into vertical bands (6 pt gap keeps stacked equations apart
+        # while merging multi-line fractions/summations/limits into one band).
+        lines.sort(key=lambda item: (item[0][1], item[0][0]))
+        bands: list[dict] = []
+        for bbox, text, has_math_font, spans in lines:
+            y0, y1 = bbox[1], bbox[3]
+            if bands and y0 <= bands[-1]["y1"] + 6.0:
+                bands[-1]["y1"] = max(bands[-1]["y1"], y1)
+                bands[-1]["items"].append((bbox, text, has_math_font, spans))
+            else:
+                bands.append(
+                    {
+                        "y0": y0,
+                        "y1": y1,
+                        "items": [(bbox, text, has_math_font, spans)],
+                    }
+                )
 
-            rect = pymupdf.Rect(
-                bbox
-            )
+        # Fetch vector drawings lazily only if we actually detect equation bands.
+        drawings = None
+        detected: list[dict] = []
 
-            rect.x0 -= 8
-            rect.y0 -= 8
-            rect.x1 += 8
-            rect.y1 += 8
+        for band in bands:
+            items = band["items"]
+            tags: list[tuple[tuple[float, float, float, float], str]] = []
+            content: list[tuple[tuple[float, float, float, float], str, bool, list[dict]]] = []
 
-            rect &= page.rect
+            for bbox, text, has_math_font, spans in items:
+                if self._EQ_TAG_RE.match(text) and bbox[0] >= pw * 0.72:
+                    tags.append((bbox, text))
+                else:
+                    content.append((bbox, text, has_math_font, spans))
 
-            if (
-                rect.width < 30
-                or rect.height < 15
+            if not content:
+                continue
+
+            if any(
+                self._ALGO_LINE_RE.match(it[1]) or "←" in it[1] or "▷" in it[1]
+                for it in content
             ):
                 continue
 
-            try:
-
-                pixmap = (
-                    page.get_pixmap(
-                        dpi=(
-                            self.VECTOR_RENDER_DPI
-                        ),
-                        clip=rect,
-                        alpha=False,
-                    )
-                )
-
-                image = (
-                    Image.open(
-                        io.BytesIO(
-                            pixmap.tobytes(
-                                "png"
-                            )
-                        )
-                    )
-                    .convert("RGB")
-                )
-
-                equations = (
-                    self._detect_equations(
-                        image
-                    )
-                )
-
-            except Exception as exc:
-
-                logger.warning(
-                    "PDF equation extraction failed: %s",
-                    exc,
-                )
-
+            joined = " ".join(it[1] for it in content).strip()
+            if not joined or re.fullmatch(r"\d{1,4}", joined):
                 continue
 
-            for equation in equations:
+            min_x0 = min(it[0][0] for it in content)
+            max_x1 = max(it[0][2] for it in content)
+            any_math_font = any(it[2] for it in content)
+            has_eq_op = bool(self._DISPLAY_MATH_OP_RE.search(joined))
+            is_indented = min_x0 >= body_left + 30.0
+            prose_words = self._count_prose_words(joined)
 
+            is_tagged_eq = bool(tags) and (has_eq_op or any_math_font)
+            is_indented_math_eq = (
+                is_indented and any_math_font and has_eq_op and prose_words <= 3
+            )
+            has_full_width_prose_line = any(
+                it[0][0] <= body_left + 12.0 and len(it[1]) >= 50
+                for it in content
+            )
+            is_fallback_eq = (
+                len(content) <= 4
+                and min_x0 >= body_left
+                and prose_words <= 3
+                and not has_full_width_prose_line
+                and self._is_math_candidate_text(joined)
+            )
+
+            if not (is_tagged_eq or is_indented_math_eq or is_fallback_eq):
+                continue
+
+            crop_rect = pymupdf.Rect(
+                min_x0,
+                min(it[0][1] for it in content),
+                max_x1,
+                max(it[0][3] for it in content),
+            )
+
+            if drawings is None:
+                try:
+                    drawings = page.get_drawings()
+                except Exception:
+                    drawings = []
+
+            has_fraction_bar = False
+            for dr in drawings:
+                dr_r = dr["rect"]
                 if (
-                    equation
-                    and equation not in seen
+                    dr_r.height <= 3.0
+                    and dr_r.width >= 8.0
+                    and dr_r.y0 >= crop_rect.y0 - 4.0
+                    and dr_r.y1 <= crop_rect.y1 + 4.0
+                    and dr_r.x0 >= crop_rect.x0 - 10.0
+                    and dr_r.x1 <= crop_rect.x1 + 10.0
                 ):
+                    crop_rect |= dr_r
+                    has_fraction_bar = True
 
-                    seen.add(
-                        equation
+            full_band_rect = pymupdf.Rect(crop_rect)
+            for t_bbox, _ in tags:
+                full_band_rect |= pymupdf.Rect(t_bbox)
+
+            tag_str = tags[0][1] if tags else ""
+            ordered_content = sorted(content, key=lambda it: (it[0][1], it[0][0]))
+            native_text = " ".join(it[1] for it in ordered_content).strip()
+            spans_list = [sp for it in ordered_content for sp in it[3]]
+            has_cmex_font = any(
+                "CMEX" in sp.get("font", "").upper() for sp in spans_list
+            )
+            has_special_glyphs = bool(
+                re.search(r"[ˆ⃗¯˜˙∈∑∏∫√]", native_text)
+            )
+            is_simple_single_line = (
+                len(content) == 1
+                and crop_rect.height <= 16.0
+                and not has_cmex_font
+                and not has_fraction_bar
+                and not has_special_glyphs
+            )
+
+            detected.append(
+                {
+                    "crop_rect": crop_rect,
+                    "full_band_rect": full_band_rect,
+                    "tag": tag_str,
+                    "native_text": native_text,
+                    "spans": spans_list,
+                    "is_simple_single_line": is_simple_single_line,
+                }
+            )
+
+        return detected
+
+    def _extract_page_equations(
+        self,
+        page,
+        table_rects: list[pymupdf.Rect] | None = None,
+        remaining_budget: int = 25,
+    ) -> tuple[list[dict], int]:
+        """
+        Extract display equations from typed PDFs as positioned entries.
+
+        Simple single-line equations are formatted directly from PDF spans
+        (exact characters, zero Pix2Tex latency/hallucinations). Complex 2D
+        or accented equations are rendered at 140 DPI (retry 120 DPI) for
+        Pix2Tex without running the slow OpenCV region fallback.
+
+        Returns (entries, crops_used) where each entry is:
+            {"y0": float, "rect": pymupdf.Rect, "equation_line": str}
+        """
+        bands = self._find_pdf_equation_bands(page, table_rects=table_rects)
+        if not bands:
+            return [], 0
+
+        crop_limit = min(12, max(0, remaining_budget))
+        crops_used = 0
+        entries: list[dict] = []
+
+        for band in bands:
+            crop_rect = band["crop_rect"]
+            full_band_rect = band["full_band_rect"]
+            tag = band["tag"]
+            native_text = band["native_text"]
+
+            if len(native_text) < 3:
+                continue
+
+            latex = ""
+            if band.get("is_simple_single_line"):
+                latex = self._spans_to_simple_latex(band.get("spans", []))
+
+            if not latex and crops_used < crop_limit:
+                attempts = [
+                    (self.VECTOR_RENDER_DPI, 10, 8),
+                    (120, 8, 6),
+                ]
+                did_count = False
+                for dpi, pad_x, pad_y in attempts:
+                    padded = pymupdf.Rect(
+                        crop_rect.x0 - pad_x,
+                        crop_rect.y0 - pad_y,
+                        crop_rect.x1 + pad_x,
+                        crop_rect.y1 + pad_y,
                     )
+                    padded &= page.rect
+                    if padded.width < 40 or padded.height < 12:
+                        break
+                    if not did_count:
+                        crops_used += 1
+                        did_count = True
+                    try:
+                        pixmap = page.get_pixmap(
+                            dpi=dpi,
+                            clip=padded,
+                            alpha=False,
+                        )
+                        image = self._pixmap_to_pil(pixmap)
+                        latex = self._detect_single_equation(image)
+                    except Exception as exc:
+                        logger.warning("PDF equation extraction failed: %s", exc)
+                        latex = ""
+                    if latex:
+                        break
 
-                    results.append(
-                        equation
-                    )
+            if latex:
+                formatted = (
+                    f"Equation: {latex} \\quad {tag}"
+                    if tag
+                    else f"Equation: {latex}"
+                )
+                entries.append(
+                    {
+                        "y0": full_band_rect.y0,
+                        "rect": full_band_rect,
+                        "equation_line": formatted,
+                    }
+                )
+            elif crop_rect.height <= 18.0 and native_text:
+                formatted = (
+                    f"Equation: {native_text} \\quad {tag}"
+                    if tag
+                    else f"Equation: {native_text}"
+                )
+                entries.append(
+                    {
+                        "y0": full_band_rect.y0,
+                        "rect": full_band_rect,
+                        "equation_line": formatted,
+                    }
+                )
+            # If Pix2Tex failed on a tall multi-line equation, omit the entry so
+            # its native text stays in place rather than being silently deleted.
 
-        return results
+        return entries, crops_used
+
+    def _extract_page_text_with_equations(
+        self,
+        page,
+        table_rects: list[pymupdf.Rect] | None,
+        eq_entries: list[dict],
+    ) -> str:
+        """
+        Rebuild page text with extracted equations interleaved IN PLACE
+        at their exact vertical reading order, excluding table regions and
+        the raw text belonging to replaced equation bands.
+        """
+        blocked_tables = table_rects or []
+        blocked_eqs = [
+            pymupdf.Rect(
+                e["rect"].x0 - 2.0,
+                e["rect"].y0 - 2.0,
+                e["rect"].x1 + 2.0,
+                e["rect"].y1 + 2.0,
+            )
+            for e in eq_entries
+        ]
+
+        items: list[tuple[float, str, str]] = []
+        for entry in eq_entries:
+            items.append((entry["y0"], "eq", entry["equation_line"]))
+
+        data = page.get_text("dict")
+        for block in data.get("blocks", []):
+            if block.get("type") != 0:
+                continue
+            for line in block.get("lines", []):
+                bbox = line.get("bbox")
+                if not bbox:
+                    continue
+                cx = (bbox[0] + bbox[2]) / 2.0
+                cy = (bbox[1] + bbox[3]) / 2.0
+                if blocked_tables and self._point_in_any_rect(cx, cy, blocked_tables):
+                    continue
+                if blocked_eqs and self._point_in_any_rect(cx, cy, blocked_eqs):
+                    continue
+                text = "".join(span.get("text", "") for span in line.get("spans", []))
+                if text.strip():
+                    items.append((bbox[1], "text", text))
+
+        items.sort(key=lambda it: it[0])
+
+        parts: list[str] = []
+        prose_buf: list[str] = []
+
+        def _flush_prose():
+            if not prose_buf:
+                return
+            seg = self._remove_repeated_page_noise("\n".join(prose_buf)).strip()
+            if seg:
+                parts.append(seg)
+            prose_buf.clear()
+
+        for _, kind, content in items:
+            if kind == "text":
+                prose_buf.append(content)
+            else:
+                _flush_prose()
+                parts.append(content)
+        _flush_prose()
+
+        return "\n\n".join(parts)
 
     # ======================================================
     # PDF EXTRACTION
@@ -1210,6 +1558,8 @@ class InputExtractor:
         ocr_pages = 0
         blank_pages = 0
         equations_found = 0
+        tables_found = 0
+        remaining_eq_budget = self.MAX_PDF_EQUATION_CROPS
 
         total_pages = len(
             document
@@ -1245,38 +1595,35 @@ class InputExtractor:
                     >= self.MIN_TYPED_CHARS_PER_PAGE
                 ):
 
-                    page_equations = (
-                        self._extract_page_equations(
-                            page
+                    page_tables, table_rects = self._extract_page_tables(page)
+
+                    if table_rects:
+                        dedup_raw = self._extract_text_excluding_rects(
+                            page, table_rects
                         )
+                        cleaned_text = (
+                            self._remove_repeated_page_noise(dedup_raw).strip()
+                            or cleaned_text
+                        )
+
+                    page_equations, eq_crops = self._extract_page_equations(
+                        page,
+                        table_rects=table_rects,
+                        remaining_budget=remaining_eq_budget,
                     )
+                    remaining_eq_budget = max(0, remaining_eq_budget - eq_crops)
 
                     if page_equations:
-
-                        cleaned_without_math = (
-                            self._remove_math_candidate_lines(
-                                cleaned_text
-                            )
+                        interleaved = self._extract_page_text_with_equations(
+                            page,
+                            table_rects=table_rects,
+                            eq_entries=page_equations,
                         )
-
                         page_text = (
                             f"[Page {page_number}]\n"
-                            f"{cleaned_without_math}"
+                            f"{interleaved}"
                         )
-
-                        if page_equations:
-
-                            page_text = (
-                                page_text.rstrip()
-                                + "\n\n"
-                                + "\n".join(
-                                    page_equations
-                                )
-                            )
-
-                        equations_found += len(
-                            page_equations
-                        )
+                        equations_found += len(page_equations)
 
                     else:
 
@@ -1284,6 +1631,14 @@ class InputExtractor:
                             f"[Page {page_number}]\n"
                             f"{cleaned_text}"
                         )
+
+                    if page_tables:
+                        page_text = (
+                            page_text.rstrip()
+                            + "\n\n"
+                            + "\n\n".join(page_tables)
+                        )
+                        tables_found += len(page_tables)
 
                     pages.append(
                         page_text
@@ -1326,16 +1681,7 @@ class InputExtractor:
                         )
                     )
 
-                    page_image = (
-                        Image.open(
-                            io.BytesIO(
-                                pixmap.tobytes(
-                                    "png"
-                                )
-                            )
-                        )
-                        .convert("RGB")
-                    )
+                    page_image = self._pixmap_to_pil(pixmap)
 
                 except Exception as exc:
 
@@ -1491,8 +1837,200 @@ class InputExtractor:
                 "equations_found": (
                     equations_found
                 ),
+                "tables_found": (
+                    tables_found
+                ),
             },
         )
+
+    # ======================================================
+    # DOCX EXTRACTION (STDLIB ZIP + XML)
+    # ======================================================
+
+    @staticmethod
+    def _format_markdown_table(rows: list[list[str]]) -> str:
+        cleaned_rows: list[list[str]] = []
+        for row in rows:
+            cells = [
+                " ".join(
+                    re.sub(
+                        r"([A-Za-z])-\s*\n\s*([a-z])",
+                        r"\1\2",
+                        cell or "",
+                    ).split()
+                ).replace("|", "\\|")
+                for cell in row
+            ]
+            if any(cells):
+                cleaned_rows.append(cells)
+
+        if len(cleaned_rows) < 2:
+            return ""
+
+        col_count = max(len(r) for r in cleaned_rows)
+        if col_count < 2:
+            return ""
+
+        padded = [r + [""] * (col_count - len(r)) for r in cleaned_rows]
+        header = "| " + " | ".join(padded[0]) + " |"
+        sep = "| " + " | ".join(["---"] * col_count) + " |"
+        body = ["| " + " | ".join(r) + " |" for r in padded[1:]]
+        return "\n".join([header, sep, *body])
+
+    def _extract_docx(self, content: bytes):
+        w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                if "word/document.xml" not in archive.namelist():
+                    raise ValueError("Invalid .docx file: missing word/document.xml.")
+                xml_bytes = archive.read("word/document.xml")
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Could not open .docx file: {exc}") from exc
+
+        try:
+            root = ET.fromstring(xml_bytes)
+        except Exception as exc:
+            raise ValueError(f"Could not parse .docx content: {exc}") from exc
+
+        body = root.find(f"{w_ns}body")
+        if body is None:
+            raise ValueError("Invalid .docx file: missing document body.")
+
+        blocks: list[str] = []
+        paragraph_count = 0
+        tables_found = 0
+
+        for child in body:
+            if child.tag == f"{w_ns}p":
+                parts: list[str] = []
+                for elem in child.iter():
+                    if elem.tag == f"{w_ns}t" and elem.text:
+                        parts.append(elem.text)
+                    elif elem.tag == f"{w_ns}tab":
+                        parts.append(" ")
+                    elif elem.tag == f"{w_ns}br":
+                        parts.append("\n")
+                text = " ".join("".join(parts).split())
+                if text:
+                    blocks.append(text)
+                    paragraph_count += 1
+            elif child.tag == f"{w_ns}tbl":
+                rows: list[list[str]] = []
+                for tr in child.findall(f"{w_ns}tr"):
+                    cells: list[str] = []
+                    for tc in tr.findall(f"{w_ns}tc"):
+                        cell_parts = [
+                            t.text
+                            for t in tc.iter(f"{w_ns}t")
+                            if t.text
+                        ]
+                        cells.append(" ".join("".join(cell_parts).split()))
+                    rows.append(cells)
+                md = self._format_markdown_table(rows)
+                if md:
+                    blocks.append(f"[Table]\n{md}")
+                    tables_found += 1
+
+        full_text = "\n\n".join(blocks).strip()
+        if not full_text:
+            raise ValueError("No extractable text was found in this .docx file.")
+
+        return (
+            full_text,
+            {
+                "source_type": "docx",
+                "tables_found": tables_found,
+                "paragraph_count": paragraph_count,
+            },
+        )
+
+    # ======================================================
+    # PDF TABLE EXTRACTION
+    # ======================================================
+
+    def _extract_page_tables(
+        self, page
+    ) -> tuple[list[str], list[pymupdf.Rect]]:
+        # Fast-path skip: pages without vector lines/rectangles cannot have bordered tables.
+        try:
+            if not page.get_drawings():
+                return [], []
+        except Exception:
+            pass
+
+        try:
+            finder = page.find_tables()
+            tables = finder.tables if finder else []
+        except Exception as exc:
+            logger.debug("PDF table detection skipped: %s", exc)
+            return [], []
+
+        formatted: list[str] = []
+        rects: list[pymupdf.Rect] = []
+        for table in tables:
+            try:
+                rows = table.extract()
+            except Exception:
+                continue
+            if not rows or len(rows) < 2:
+                continue
+            md = self._format_markdown_table(rows)
+            if md:
+                formatted.append(f"[Table]\n{md}")
+                try:
+                    rects.append(pymupdf.Rect(table.bbox))
+                except Exception:
+                    pass
+        return formatted, rects
+
+    @classmethod
+    def _extract_text_excluding_rects(
+        cls,
+        page,
+        rects: list[pymupdf.Rect],
+    ) -> str:
+        """Extract native text lines while skipping lines inside extracted table rects."""
+        try:
+            data = page.get_text("dict")
+        except Exception:
+            return page.get_text("text") or ""
+
+        lines_out: list[str] = []
+        for block in data.get("blocks", []):
+            if block.get("type") != 0:
+                continue
+            for line in block.get("lines", []):
+                bbox = line.get("bbox")
+                if bbox:
+                    cx = (bbox[0] + bbox[2]) / 2.0
+                    cy = (bbox[1] + bbox[3]) / 2.0
+                    if cls._point_in_any_rect(cx, cy, rects):
+                        continue
+                text = "".join(
+                    span.get("text", "") for span in line.get("spans", [])
+                )
+                if text.strip():
+                    lines_out.append(text)
+        return "\n".join(lines_out)
+
+    # ======================================================
+    # PIXMAP -> PIL (ZERO-PNG-ROUNDTRIP)
+    # ======================================================
+
+    @staticmethod
+    def _pixmap_to_pil(pixmap) -> Image.Image:
+        """Convert a PyMuPDF pixmap directly to an RGB PIL image."""
+        if pixmap.n == 3 and pixmap.alpha == 0:
+            return Image.frombytes(
+                "RGB",
+                (pixmap.width, pixmap.height),
+                pixmap.samples,
+            )
+        return Image.open(
+            io.BytesIO(pixmap.tobytes("png"))
+        ).convert("RGB")
 
     # ======================================================
     # OCR DPI
@@ -1605,11 +2143,39 @@ class InputExtractor:
             )
         )
 
-        # Remove isolated page numbers.
+        # Rejoin PDF line-break hyphenated words before collapsing whitespace
+        # (e.g. "de-\nsigned" -> "designed", "Lan-\nguage" -> "Language").
         text = re.sub(
-            r"\n\s*\d+\s*\n",
-            "\n",
+            r"([A-Za-z])-\s*\n\s*([a-z])",
+            r"\1\2",
             text,
         )
 
-        return text
+        # Collapse Table-of-Contents dotted leaders (". . . . .").
+        text = re.sub(
+            r"(?:\.\s*){4,}",
+            " ",
+            text,
+        )
+
+        # Remove isolated Arabic page numbers on first, middle, or last lines.
+        text = re.sub(
+            r"(?m)^\s*\d{1,4}\s*$",
+            "",
+            text,
+        )
+
+        # Remove isolated lowercase Roman-numeral front-matter page footers.
+        text = re.sub(
+            r"(?m)^\s*(?:i{1,3}|iv|vi{0,3}|ix|xi{0,3})\s*$",
+            "",
+            text,
+        )
+
+        text = re.sub(
+            r"\n{3,}",
+            "\n\n",
+            text,
+        )
+
+        return text.strip()

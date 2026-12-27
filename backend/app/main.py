@@ -1,6 +1,24 @@
+import io
 import os
 import logging
+import threading
 import warnings
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load repository-root .env before importing routes/services because
+# HandwritingRecognizer.MODEL_NAME reads os.environ at import time.
+_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+if _ENV_PATH.is_file():
+    _raw_env = _ENV_PATH.read_bytes()
+    if _raw_env.startswith((b"\xff\xfe", b"\xfe\xff")):
+        _env_text = _raw_env.decode("utf-16")
+    else:
+        _env_text = _raw_env.decode("utf-8-sig")
+    load_dotenv(stream=io.StringIO(_env_text), override=False)
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import router, pipeline
@@ -16,16 +34,55 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
+
+def _run_warmup():
+    extractor = pipeline.extractor
+    logger.info("Warming up printed-text OCR model in background...")
+    try:
+        extractor._printed_ocr._ensure_loaded()
+        logger.info("Printed-text OCR model ready.")
+    except Exception as exc:
+        logger.warning(f"Printed-text OCR warm-up skipped: {exc}")
+
+    logger.info("Warming up handwriting model in background...")
+    try:
+        extractor._handwriting.warmup()
+        logger.info("Handwriting model ready.")
+    except Exception as exc:
+        logger.warning(f"Handwriting model warm-up skipped: {exc}")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Start warming up the heavy OCR/handwriting models on a background thread
+    so the API accepts requests immediately (<1s) for TXT/typed-PDF traffic.
+    Existing thread-safety locks prevent double-loading if a request arrives
+    mid-warmup. Set WARM_UP_MODELS=false to skip warm-up entirely.
+    """
+    if os.environ.get("WARM_UP_MODELS", "true").lower() == "false":
+        logger.info("Skipping model warm-up (WARM_UP_MODELS=false)")
+    else:
+        threading.Thread(
+            target=_run_warmup,
+            name="tokenflow-warmup",
+            daemon=True,
+        ).start()
+
+    yield
+
+
 app = FastAPI(
     title="TokenFlow API",
     version="1.0.0",
-    description="Semantic-aware multimodal token optimization middleware."
+    description="Semantic-aware multimodal token optimization middleware.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -35,30 +92,3 @@ app.include_router(router, prefix="/api/v1")
 @app.get("/")
 def root():
     return {"name": "TokenFlow", "status": "running", "docs": "/docs"}
-
-@app.on_event("startup")
-def warm_up_models():
-    """
-    Load the heavy OCR/handwriting models once at server startup instead of
-    on a user's first request. Set WARM_UP_MODELS=false to skip this (e.g.
-    while iterating on code with --reload, where you don't want every
-    reload to pay the load cost).
-    """
-    if os.environ.get("WARM_UP_MODELS", "true").lower() == "false":
-        logger.info("Skipping model warm-up (WARM_UP_MODELS=false)")
-        return
-
-    extractor = pipeline.extractor
-    logger.info("Warming up handwriting model (this can take a while on first run)...")
-    try:
-        extractor._handwriting._ensure_loaded()
-        logger.info("Handwriting model ready.")
-    except Exception as exc:
-        logger.warning(f"Handwriting model warm-up skipped: {exc}")
-
-    logger.info("Warming up printed-text OCR model...")
-    try:
-        extractor._printed_ocr._ensure_loaded()
-        logger.info("Printed-text OCR model ready.")
-    except Exception as exc:
-        logger.warning(f"Printed-text OCR warm-up skipped: {exc}")

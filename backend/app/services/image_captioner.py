@@ -18,6 +18,8 @@ startup time.
 
 from __future__ import annotations
 
+import os
+import threading
 from typing import Optional
 
 from PIL import Image
@@ -25,7 +27,7 @@ from PIL import Image
 
 class PhotoCaptioner:
     """
-    Lazy-loaded BLIP image captioner.
+    Lazy-loaded Florence-2 image captioner.
 
     The captioner is intentionally independent from OCR.
 
@@ -56,6 +58,7 @@ class PhotoCaptioner:
         self._device = None
         self._dtype = None
         self._loaded = False
+        self._load_lock = threading.Lock()
 
     # ==========================================================
     # TIMM COMPATIBILITY SHIM
@@ -105,11 +108,19 @@ class PhotoCaptioner:
 
     def _ensure_loaded(self) -> None:
         """
-        Load BLIP only when it is actually needed.
+        Load Florence-2 only when it is actually needed.
         """
 
         if self._loaded:
             return
+
+        with self._load_lock:
+            if self._loaded:
+                return
+
+            self._load_model_locked()
+
+    def _load_model_locked(self) -> None:
 
         try:
             import torch
@@ -251,6 +262,14 @@ class PhotoCaptioner:
         import torch
 
         image = image.convert("RGB")
+        # Florence-2's vision encoder internally resizes to 768x768; pre-resizing
+        # oversized images avoids redundant CPU/transfer overhead.
+        if max(image.width, image.height) > 768:
+            image = image.copy()
+            image.thumbnail((768, 768), Image.Resampling.LANCZOS)
+
+        num_beams = max(1, int(os.environ.get("CAPTION_NUM_BEAMS", "1")))
+        max_new_tokens = max(32, int(os.environ.get("CAPTION_MAX_NEW_TOKENS", "200")))
 
         try:
             inputs = self._processor(
@@ -273,8 +292,8 @@ class PhotoCaptioner:
                 output = self._model.generate(
                     input_ids=inputs["input_ids"],
                     pixel_values=inputs["pixel_values"],
-                    max_new_tokens=512,
-                    num_beams=3,
+                    max_new_tokens=max_new_tokens,
+                    num_beams=num_beams,
                     do_sample=False,
                     # Florence-2's trust_remote_code modeling file
                     # predates transformers' newer Cache handling:
