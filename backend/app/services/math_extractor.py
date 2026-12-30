@@ -365,6 +365,7 @@ class Pix2TexConverter:
     def __init__(self):
         self._model = None
         self._load_lock = threading.Lock()
+        self._infer_lock = threading.Lock()
 
     def _load(self):
 
@@ -417,6 +418,7 @@ class Pix2TexConverter:
     ) -> str:
 
         try:
+            import torch
 
             model = self._load()
 
@@ -424,7 +426,11 @@ class Pix2TexConverter:
                 "RGB"
             )
 
-            latex = model(image)
+            with self._infer_lock:
+                torch.manual_seed(0)
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(0)
+                latex = model(image)
 
             if not latex:
                 return ""

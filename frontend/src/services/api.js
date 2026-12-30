@@ -31,6 +31,9 @@ export async function optimizeFile(
   if (budgetOptions.tokenizerName) {
     form.append("tokenizer_name", String(budgetOptions.tokenizerName));
   }
+  if (budgetOptions.skipMathOcr) {
+    form.append("skip_math_ocr", "true");
+  }
 
   const response = await fetch(`${API_BASE}/optimize`, {
     method: "POST",
@@ -71,6 +74,9 @@ export async function optimizeMultipleFiles(
   }
   if (budgetOptions.tokenizerName) {
     form.append("tokenizer_name", String(budgetOptions.tokenizerName));
+  }
+  if (budgetOptions.skipMathOcr) {
+    form.append("skip_math_ocr", "true");
   }
 
   const response = await fetch(`${API_BASE}/optimize/multi`, {

@@ -836,9 +836,18 @@ class SemanticOptimizer:
                 effective_content_budget - protected_tokens,
             )
         elif max_context_tokens is None and not protected_exceeds_budget:
+            net_budget = effective_content_budget - protected_tokens
+            sep_reserve = (
+                min(
+                    len(protected_blocks or []) * 2 + max(0, len(ranked_optional) // 10),
+                    max(0, net_budget // 10),
+                )
+                if net_budget > 80
+                else 0
+            )
             available_prose_budget = max(
                 min(40, raw_prose_tokens),
-                effective_content_budget - protected_tokens,
+                net_budget - sep_reserve,
             )
         else:
             available_prose_budget = max(0, effective_content_budget - protected_tokens)
@@ -975,10 +984,23 @@ class SemanticOptimizer:
                 continue
             tokens = _TOKEN_RE.findall(line)
             kept = []
+            at_sentence_start = True
+            capitalize_next = False
             for token in tokens:
                 low = token.lower()
                 if low in PROTECTED or low not in SAFE_STOPWORDS:
+                    if capitalize_next and token.isalpha() and token.islower():
+                        token = token[0].upper() + token[1:]
                     kept.append(token)
+                    capitalize_next = False
+                    if token in (".", "!", "?"):
+                        at_sentence_start = True
+                    elif token == "]" and len(kept) >= 3 and kept[-3].lower() == "page":
+                        at_sentence_start = True
+                    else:
+                        at_sentence_start = False
+                elif at_sentence_start and token and token[0].isupper():
+                    capitalize_next = True
             out_lines.append(self._tidy_line_spacing(" ".join(kept)))
         return _MULTI_NL_RE.sub("\n\n", "\n".join(out_lines)).strip()
 
@@ -1740,6 +1762,7 @@ class SemanticOptimizer:
                 allow_soft = (
                     (not hard_budget)
                     and len(body_secs) <= 15
+                    and target_tokens <= 150
                     and tok <= 45
                     and selected_tokens + tok <= target_tokens * 1.25
                 )

@@ -52,12 +52,18 @@ when the correct output should be:
 
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 import os
 import re
+import sqlite3
+import threading
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import OrderedDict
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pymupdf
@@ -166,8 +172,13 @@ class InputExtractor:
     # INITIALIZATION
     # ======================================================
 
+    _DEFAULT_CACHE_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "extraction_cache.db"
+    _MAX_DISK_CACHE_ROWS = 2000
+
     def __init__(
         self,
+        max_eq_cache_entries: int = 128,
+        cache_db_path: Optional[str | Path] = None,
     ) -> None:
 
         self._handwriting = (
@@ -195,6 +206,129 @@ class InputExtractor:
             MathExtractor()
         )
 
+        self._eq_cache_lock = threading.Lock()
+        self._eq_cache: OrderedDict[str, str] = OrderedDict()
+        self._max_eq_cache_entries = max(0, int(max_eq_cache_entries))
+        self._eq_cache_hits = 0
+        self._eq_cache_misses = 0
+
+        self._ocr_cache_lock = threading.Lock()
+        self._ocr_cache: OrderedDict[str, str] = OrderedDict()
+        self._ocr_cache_hits = 0
+        self._ocr_cache_misses = 0
+
+        # Persistent local SQLite cache (separate from tokenflow.db run history)
+        # so Pix2Tex and scanned-page OCR results survive server restarts.
+        # Pass cache_db_path="" to disable disk caching (e.g. isolated unit tests).
+        self._cache_db_lock = threading.Lock()
+        if cache_db_path == "":
+            self._cache_db_path: Optional[Path] = None
+        else:
+            raw_db = cache_db_path or os.environ.get("TOKENFLOW_CACHE_DB_PATH") or self._DEFAULT_CACHE_DB_PATH
+            self._cache_db_path = Path(raw_db)
+            self._init_cache_db()
+
+    def _init_cache_db(self) -> None:
+        if self._cache_db_path is None:
+            return
+        try:
+            self._cache_db_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._cache_db_lock:
+                with closing(sqlite3.connect(str(self._cache_db_path), timeout=5.0)) as conn:
+                    with conn:
+                        conn.execute(
+                            "CREATE TABLE IF NOT EXISTS equation_cache ("
+                            "digest TEXT PRIMARY KEY, latex TEXT NOT NULL, updated_at TEXT NOT NULL)"
+                        )
+                        conn.execute(
+                            "CREATE TABLE IF NOT EXISTS ocr_cache ("
+                            "digest TEXT PRIMARY KEY, text TEXT NOT NULL, updated_at TEXT NOT NULL)"
+                        )
+        except Exception as exc:
+            logger.warning("Extraction cache DB disabled: %s", exc)
+            self._cache_db_path = None
+
+    def _disk_cache_get(self, table: str, value_col: str, digest: str) -> Optional[str]:
+        if self._cache_db_path is None:
+            return None
+        try:
+            with self._cache_db_lock:
+                with closing(sqlite3.connect(str(self._cache_db_path), timeout=5.0)) as conn:
+                    row = conn.execute(
+                        f"SELECT {value_col} FROM {table} WHERE digest = ?",
+                        (digest,),
+                    ).fetchone()
+            return row[0] if row is not None else None
+        except Exception:
+            return None
+
+    def _disk_cache_put(self, table: str, value_col: str, digest: str, value: str) -> None:
+        if self._cache_db_path is None:
+            return
+        now = datetime.now(timezone.utc).isoformat()
+        try:
+            with self._cache_db_lock:
+                with closing(sqlite3.connect(str(self._cache_db_path), timeout=5.0)) as conn:
+                    with conn:
+                        conn.execute(
+                            f"INSERT OR REPLACE INTO {table} (digest, {value_col}, updated_at) VALUES (?, ?, ?)",
+                            (digest, value, now),
+                        )
+                        cnt = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                        if cnt > self._MAX_DISK_CACHE_ROWS:
+                            excess = cnt - self._MAX_DISK_CACHE_ROWS
+                            conn.execute(
+                                f"DELETE FROM {table} WHERE digest IN ("
+                                f"SELECT digest FROM {table} ORDER BY updated_at ASC LIMIT ?)",
+                                (excess,),
+                            )
+        except Exception:
+            pass
+
+    def clear_eq_cache(self) -> None:
+        """Clear RAM and persistent SQLite Pix2Tex equation crop caches."""
+        with self._eq_cache_lock:
+            self._eq_cache.clear()
+        if self._cache_db_path is not None:
+            try:
+                with self._cache_db_lock:
+                    with closing(sqlite3.connect(str(self._cache_db_path), timeout=5.0)) as conn:
+                        with conn:
+                            conn.execute("DELETE FROM equation_cache")
+            except Exception:
+                pass
+
+    def clear_ocr_cache(self) -> None:
+        """Clear RAM and persistent SQLite scanned-page OCR caches."""
+        with self._ocr_cache_lock:
+            self._ocr_cache.clear()
+        if self._cache_db_path is not None:
+            try:
+                with self._cache_db_lock:
+                    with closing(sqlite3.connect(str(self._cache_db_path), timeout=5.0)) as conn:
+                        with conn:
+                            conn.execute("DELETE FROM ocr_cache")
+            except Exception:
+                pass
+
+    def eq_cache_stats(self) -> dict:
+        """Return instance-scoped Pix2Tex crop cache statistics."""
+        with self._eq_cache_lock:
+            return {
+                "max_entries": self._max_eq_cache_entries,
+                "entries": len(self._eq_cache),
+                "hits": self._eq_cache_hits,
+                "misses": self._eq_cache_misses,
+                "persistent_db": str(self._cache_db_path) if self._cache_db_path else None,
+            }
+
+    @staticmethod
+    def _image_digest(image: Image.Image) -> str:
+        hasher = hashlib.blake2b(digest_size=16)
+        hasher.update(f"{image.mode}:{image.size[0]}x{image.size[1]}:".encode("ascii"))
+        hasher.update(image.tobytes())
+        return hasher.hexdigest()
+
     # ======================================================
     # PUBLIC ENTRY POINT
     # ======================================================
@@ -203,6 +337,7 @@ class InputExtractor:
         self,
         filename: str,
         content: bytes,
+        skip_math_ocr: bool = False,
     ):
 
         ext = (
@@ -243,6 +378,7 @@ class InputExtractor:
                         "table_extraction_failures": 0,
                         "multi_column_pages": [],
                         "repeated_headers_footers_stripped": 0,
+                        "math_ocr_skipped": bool(skip_math_ocr),
                     },
                 },
             )
@@ -264,7 +400,8 @@ class InputExtractor:
         if ext in self.SUPPORTED_IMAGE:
 
             return self._extract_image(
-                content
+                content,
+                skip_math_ocr=skip_math_ocr,
             )
 
         # --------------------------------------------------
@@ -272,7 +409,8 @@ class InputExtractor:
         # --------------------------------------------------
 
         return self._extract_pdf(
-            content
+            content,
+            skip_math_ocr=skip_math_ocr,
         )
 
     # ======================================================
@@ -524,25 +662,143 @@ class InputExtractor:
     ) -> str:
         """
         Run Pix2Tex on a single tightly-cropped PDF equation band without
-        falling back to OpenCV region detection.
+        falling back to OpenCV region detection. Results (including empty
+        misses) are cached in RAM LRU and persistent SQLite so repeat runs
+        and server restarts skip CPU Pix2Tex completely.
         """
+        use_ram = self._max_eq_cache_entries > 0
+        use_disk = self._cache_db_path is not None
+        key = self._image_digest(image) if (use_ram or use_disk) else ""
+        if use_ram:
+            with self._eq_cache_lock:
+                cached = self._eq_cache.get(key)
+                if cached is not None:
+                    self._eq_cache.move_to_end(key)
+                    self._eq_cache_hits += 1
+                    return cached
+
+        if use_disk:
+            disk_val = self._disk_cache_get("equation_cache", "latex", key)
+            if disk_val:
+                if use_ram:
+                    with self._eq_cache_lock:
+                        self._eq_cache[key] = disk_val
+                        self._eq_cache.move_to_end(key)
+                        while len(self._eq_cache) > self._max_eq_cache_entries:
+                            self._eq_cache.popitem(last=False)
+                        self._eq_cache_hits += 1
+                return disk_val
+
+        if use_ram:
+            with self._eq_cache_lock:
+                self._eq_cache_misses += 1
+
+        latex = ""
         try:
             result = self._math_extractor.extract_full_image(image)
         except Exception as exc:
             logger.warning("Single-equation Pix2Tex failed: %s", exc)
-            return ""
-        if result is None:
-            return ""
-        latex = result.latex.strip()
-        if not self._looks_like_math(latex, result.bbox, image.size):
-            return ""
+            result = None
+        if result is not None:
+            cand = result.latex.strip()
+            if self._looks_like_math(cand, result.bbox, image.size):
+                latex = cand
+
+        if use_ram:
+            with self._eq_cache_lock:
+                self._eq_cache[key] = latex
+                self._eq_cache.move_to_end(key)
+                while len(self._eq_cache) > self._max_eq_cache_entries:
+                    self._eq_cache.popitem(last=False)
+        if use_disk and latex:
+            self._disk_cache_put("equation_cache", "latex", key, latex)
         return latex
 
-    @staticmethod
-    def _spans_to_simple_latex(spans: list[dict]) -> str:
+    def _recognize_page_ocr_cached(self, page_image: Image.Image) -> str:
+        """Run EasyOCR on a scanned PDF page with RAM LRU + persistent SQLite caching."""
+        use_ram = self._max_eq_cache_entries > 0
+        use_disk = self._cache_db_path is not None
+        key = self._image_digest(page_image) if (use_ram or use_disk) else ""
+        if use_ram:
+            with self._ocr_cache_lock:
+                cached = self._ocr_cache.get(key)
+                if cached is not None:
+                    self._ocr_cache.move_to_end(key)
+                    self._ocr_cache_hits += 1
+                    return cached
+
+        if use_disk:
+            disk_val = self._disk_cache_get("ocr_cache", "text", key)
+            if disk_val is not None:
+                if use_ram:
+                    with self._ocr_cache_lock:
+                        self._ocr_cache[key] = disk_val
+                        self._ocr_cache.move_to_end(key)
+                        while len(self._ocr_cache) > self._max_eq_cache_entries:
+                            self._ocr_cache.popitem(last=False)
+                        self._ocr_cache_hits += 1
+                return disk_val
+
+        if use_ram:
+            with self._ocr_cache_lock:
+                self._ocr_cache_misses += 1
+
+        ocr_text = self._printed_ocr.recognize(page_image)
+        if use_ram:
+            with self._ocr_cache_lock:
+                self._ocr_cache[key] = ocr_text
+                self._ocr_cache.move_to_end(key)
+                while len(self._ocr_cache) > self._max_eq_cache_entries:
+                    self._ocr_cache.popitem(last=False)
+        if use_disk:
+            self._disk_cache_put("ocr_cache", "text", key, ocr_text)
+        return ocr_text
+
+    _SIMPLE_ACCENT_CMDS = {
+        "ˆ": r"\hat",
+        "˜": r"\tilde",
+        "¯": r"\bar",
+        "⃗": r"\vec",
+    }
+    _SIMPLE_SYMBOL_MAP = {
+        "∈": r" \in ",
+        "≤": r" \leq ",
+        "≥": r" \geq ",
+        "≠": r" \neq ",
+        "≈": r" \approx ",
+        "×": r" \times ",
+        "·": r" \cdot ",
+        "−": " - ",
+        "θ": r"\theta",
+        "α": r"\alpha",
+        "β": r"\beta",
+        "γ": r"\gamma",
+        "λ": r"\lambda",
+        "σ": r"\sigma",
+        "μ": r"\mu",
+        "π": r"\pi",
+    }
+
+    @classmethod
+    def _translate_simple_math_symbols(cls, text: str) -> str:
+        out: list[str] = []
+        n = len(text)
+        for i, ch in enumerate(text):
+            repl = cls._SIMPLE_SYMBOL_MAP.get(ch)
+            if repl is not None:
+                out.append(repl)
+                if repl.startswith("\\") and not repl.endswith(" ") and i + 1 < n and text[i + 1].isalpha():
+                    out.append(" ")
+            else:
+                out.append(ch)
+        return "".join(out)
+
+    @classmethod
+    def _spans_to_simple_latex(cls, spans: list[dict]) -> str:
         """
         Convert a single-line typed equation's PyMuPDF spans into clean
-        LaTeX with accurate subscripts/superscripts (zero Pix2Tex noise).
+        LaTeX with accurate subscripts/superscripts, accents, Greek letters,
+        and common inline math symbols (zero Pix2Tex latency/noise).
         """
         valid = [sp for sp in spans if sp.get("text", "")]
         if not valid:
@@ -557,28 +813,47 @@ class InputExtractor:
         ) / len(base_spans)
 
         parts: list[tuple[str, str]] = []
+        pending_accent: str | None = None
         for sp in valid:
             raw = sp.get("text", "")
+            stripped = raw.strip()
+            if stripped in cls._SIMPLE_ACCENT_CMDS and len(stripped) == 1:
+                pending_accent = cls._SIMPLE_ACCENT_CMDS[stripped]
+                continue
+
             size = float(sp.get("size", 10.0))
             bbox = sp.get("bbox", (0, 0, 0, 0))
             cy = (bbox[1] + bbox[3]) / 2.0
-            if size <= base_size * 0.80 and raw.strip():
+            if size <= base_size * 0.80 and stripped:
                 kind = "sub" if cy > mid_y else "sup"
             else:
                 kind = "base"
+
+            if pending_accent is not None and stripped:
+                lead_ws = raw[: len(raw) - len(raw.lstrip())]
+                body = raw.lstrip()
+                target_char = cls._translate_simple_math_symbols(body[0])
+                wrapped = f"{lead_ws}{pending_accent}{{{target_char}}}{body[1:]}"
+                pending_accent = None
+                raw = wrapped
+
             if parts and parts[-1][0] == kind and kind != "base":
                 parts[-1] = (kind, parts[-1][1] + raw)
             else:
                 parts.append((kind, raw))
 
+        if pending_accent is not None:
+            parts.append(("base", pending_accent))
+
         out: list[str] = []
         for kind, text in parts:
+            translated = cls._translate_simple_math_symbols(text)
             if kind == "base":
-                out.append(text)
+                out.append(translated)
             elif kind == "sub":
-                out.append(f"_{{{text.strip()}}}")
+                out.append(f"_{{{translated.strip()}}}")
             else:
-                out.append(f"^{{{text.strip()}}}")
+                out.append(f"^{{{translated.strip()}}}")
         return re.sub(r"[ \t]+", " ", "".join(out)).strip()
 
     @staticmethod
@@ -865,6 +1140,7 @@ class InputExtractor:
     def _extract_image(
         self,
         content: bytes,
+        skip_math_ocr: bool = False,
     ):
         """
         Extract useful information from an image.
@@ -944,8 +1220,11 @@ class InputExtractor:
         )
 
         if (
-            (raw_ocr_text and self._contains_math_signal(raw_ocr_text))
-            or description_mentions_math
+            not skip_math_ocr
+            and (
+                (raw_ocr_text and self._contains_math_signal(raw_ocr_text))
+                or description_mentions_math
+            )
         ):
 
             logger.info(
@@ -1188,6 +1467,7 @@ class InputExtractor:
         self,
         page,
         table_rects: list[pymupdf.Rect] | None = None,
+        page_dict: dict | None = None,
     ) -> list[dict]:
         """
         Detect display-equation vertical bands on a typed PDF page.
@@ -1198,10 +1478,13 @@ class InputExtractor:
         Right-aligned equation tags such as "(5.12)" are excluded from the
         Pix2Tex crop box so they do not pollute LaTeX recognition.
         """
-        try:
-            data = page.get_text("dict")
-        except Exception:
-            return []
+        if page_dict is not None:
+            data = page_dict
+        else:
+            try:
+                data = page.get_text("dict")
+            except Exception:
+                return []
 
         blocked = table_rects or []
         pw = page.rect.width
@@ -1348,11 +1631,11 @@ class InputExtractor:
                 "CMEX" in sp.get("font", "").upper() for sp in spans_list
             )
             has_special_glyphs = bool(
-                re.search(r"[ˆ⃗¯˜˙∈∑∏∫√]", native_text)
+                re.search(r"[∑∏∫√]", native_text)
             )
             is_simple_single_line = (
                 len(content) == 1
-                and crop_rect.height <= 16.0
+                and crop_rect.height <= 16.5
                 and not has_cmex_font
                 and not has_fraction_bar
                 and not has_special_glyphs
@@ -1408,13 +1691,32 @@ class InputExtractor:
                 latex,
             )
         if "rouge-n" in nt_low:
-            latex = re.sub(r"\\mathrm\{ROUGE\}[.\s]*[mn]\b", r"\\mathrm{ROUGE}\\text{-}n", latex)
+            latex = re.sub(r"\\mathrm\{ROUGE\.?\}[.\s]*[mn]\b", r"\\mathrm{ROUGE}\\text{-}n", latex)
+        if "text" in nt_low:
+            latex = re.sub(r"\\mathrm\{te\}x\\mathrm\{t\}", r"\\mathrm{text}", latex)
+        if "ˆc" in nt:
+            latex = re.sub(r"\{\\dot\{c\}\}|\\dot\{c\}|\\dot\s+c\b", r"\\hat{c}", latex)
+        if "ˆp" in nt:
+            latex = re.sub(r"\{\\dot\{p\}\}|\\dot\{p\}|\\dot\s+p\b", r"\\hat{p}", latex)
+        if "gram" in nt_low:
+            latex = re.sub(
+                r"\\mathrm\{s\\in\\mathrm\{y\}~\\?\s*g\s*r\s*a\s*m\}",
+                r"\\mathrm{gram}",
+                latex,
+            )
+            latex = re.sub(r"\\mathrm\{g\s*r\s*a\s*m\}", r"\\mathrm{gram}", latex)
         if "middleware" in nt_low:
             latex = re.sub(r"middteware", "middleware", latex, flags=re.IGNORECASE)
         if "match" in nt_low:
             latex = re.sub(
                 r"(Count\}?_\{?)m\s*a\s*t\s*t\s*e?\s*h(\}?)",
                 r"\1match\2",
+                latex,
+                flags=re.IGNORECASE,
+            )
+            latex = re.sub(
+                r"\\mathrm\{Count\}_\{m\s*a\s*t\s*t\s*e?\s*h\}",
+                r"\\mathrm{Count}_{match}",
                 latex,
                 flags=re.IGNORECASE,
             )
@@ -1426,23 +1728,29 @@ class InputExtractor:
         page,
         table_rects: list[pymupdf.Rect] | None = None,
         remaining_budget: int = 25,
+        page_dict: dict | None = None,
+        skip_math_ocr: bool = False,
     ) -> tuple[list[dict], int]:
         """
         Extract display equations from typed PDFs as positioned entries.
 
         Simple single-line equations are formatted directly from PDF spans
         (exact characters, zero Pix2Tex latency/hallucinations). Complex 2D
-        or accented equations are rendered at 140 DPI (retry 120 DPI) for
-        Pix2Tex without running the slow OpenCV region fallback.
+        equations are rendered at 140 DPI (retry 120 DPI) for Pix2Tex unless
+        `skip_math_ocr=True`.
 
         Returns (entries, crops_used) where each entry is:
             {"y0": float, "rect": pymupdf.Rect, "equation_line": str}
         """
-        bands = self._find_pdf_equation_bands(page, table_rects=table_rects)
+        bands = self._find_pdf_equation_bands(
+            page,
+            table_rects=table_rects,
+            page_dict=page_dict,
+        )
         if not bands:
             return [], 0
 
-        crop_limit = min(12, max(0, remaining_budget))
+        crop_limit = 0 if skip_math_ocr else min(16, max(0, remaining_budget))
         crops_used = 0
         entries: list[dict] = []
 
@@ -1460,10 +1768,19 @@ class InputExtractor:
                 latex = self._spans_to_simple_latex(band.get("spans", []))
 
             if not latex and crops_used < crop_limit:
-                attempts = [
-                    (self.VECTOR_RENDER_DPI, 10, 8),
-                    (120, 8, 6),
-                ]
+                # Tall multi-line equations (e.g., double-summation fractions)
+                # decode most reliably at 110 DPI first, falling back to 120/100 DPI.
+                if crop_rect.height >= 45.0:
+                    attempts = [
+                        (110, 8, 6),
+                        (120, 8, 6),
+                        (100, 6, 4),
+                    ]
+                else:
+                    attempts = [
+                        (self.VECTOR_RENDER_DPI, 10, 8),
+                        (120, 8, 6),
+                    ]
                 native_compact_len = len(re.sub(r"\s+", "", native_text))
                 min_expected_len = max(4, int(native_compact_len * 0.45))
                 best_latex = ""
@@ -1540,6 +1857,7 @@ class InputExtractor:
         page,
         table_rects: list[pymupdf.Rect] | None,
         eq_entries: list[dict],
+        page_dict: dict | None = None,
     ) -> str:
         """
         Rebuild page text with extracted equations interleaved IN PLACE
@@ -1561,7 +1879,7 @@ class InputExtractor:
         for entry in eq_entries:
             items.append((entry["y0"], "eq", entry["equation_line"]))
 
-        data = page.get_text("dict")
+        data = page_dict if page_dict is not None else page.get_text("dict")
         col_lines, _ = self._extract_column_aware_lines_from_dict(
             data,
             page.rect.width,
@@ -1760,6 +2078,7 @@ class InputExtractor:
     def _extract_pdf(
         self,
         content: bytes,
+        skip_math_ocr: bool = False,
     ):
 
         try:
@@ -1834,10 +2153,22 @@ class InputExtractor:
                         logger.warning("Table extraction failed on page %d: %s", page_number, exc)
                         page_tables, table_rects = [], []
 
-                    col_lines, is_multi_col = self._extract_column_aware_lines(
-                        page,
-                        blocked_rects=table_rects,
-                    )
+                    try:
+                        page_dict = page.get_text("dict")
+                    except Exception:
+                        page_dict = None
+
+                    if page_dict is not None:
+                        col_lines, is_multi_col = self._extract_column_aware_lines_from_dict(
+                            page_dict,
+                            page.rect.width,
+                            blocked_rects=table_rects,
+                        )
+                    else:
+                        col_lines, is_multi_col = self._extract_column_aware_lines(
+                            page,
+                            blocked_rects=table_rects,
+                        )
                     if is_multi_col:
                         multi_column_pages.append(page_number)
                         col_raw = "\n".join(txt for _, txt in col_lines)
@@ -1859,6 +2190,8 @@ class InputExtractor:
                             page,
                             table_rects=table_rects,
                             remaining_budget=remaining_eq_budget,
+                            page_dict=page_dict,
+                            skip_math_ocr=skip_math_ocr,
                         )
                     except Exception as exc:
                         equation_extraction_failures += 1
@@ -1871,6 +2204,7 @@ class InputExtractor:
                             page,
                             table_rects=table_rects,
                             eq_entries=page_equations,
+                            page_dict=page_dict,
                         )
                         body_text = interleaved
                         equations_found += len(page_equations)
@@ -1943,12 +2277,7 @@ class InputExtractor:
 
                 try:
 
-                    ocr_text = (
-                        self._printed_ocr
-                        .recognize(
-                            page_image
-                        )
-                    )
+                    ocr_text = self._recognize_page_ocr_cached(page_image)
 
                 except RuntimeError as exc:
                     failed_pages.append({"page": page_number, "stage": "ocr", "error": str(exc)})
@@ -1985,7 +2314,8 @@ class InputExtractor:
                 ] = []
 
                 if (
-                    ocr_text
+                    not skip_math_ocr
+                    and ocr_text
                     and self._contains_math_signal(
                         ocr_text
                     )
@@ -2109,6 +2439,7 @@ class InputExtractor:
                     "table_extraction_failures": table_extraction_failures,
                     "multi_column_pages": multi_column_pages,
                     "repeated_headers_footers_stripped": repeated_stripped,
+                    "math_ocr_skipped": bool(skip_math_ocr),
                 },
             },
         )

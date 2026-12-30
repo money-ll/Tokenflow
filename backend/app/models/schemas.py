@@ -42,6 +42,17 @@ class OptimizationMetrics(BaseModel):
     budget: Optional[BudgetInfo] = None
 
 
+class FactualConsistencyMetrics(BaseModel):
+    numbers_in_source: int = 0
+    numbers_preserved: int = 0
+    numbers_preserved_ratio: float = 1.0
+    hallucinated_numbers: List[str] = Field(default_factory=list)
+    negation_count_source: int = 0
+    negation_count_optimized: int = 0
+    protected_blocks_intact: bool = True
+    warnings: List[str] = Field(default_factory=list)
+
+
 class EvaluationResult(BaseModel):
     bertscore_f1: Optional[float] = None
     rouge1_f1: Optional[float] = None
@@ -49,6 +60,7 @@ class EvaluationResult(BaseModel):
     rougeL_f1: Optional[float] = None
     error: Optional[str] = None
     token_reduction_rate: float
+    factual_consistency: Optional[FactualConsistencyMetrics] = None
 
 
 class LLMResponse(BaseModel):

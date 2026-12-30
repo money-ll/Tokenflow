@@ -82,11 +82,16 @@ class TokenFlowPipeline:
         reserved_tokens: int = 0,
         system_prompt: str = "",
         tokenizer_name: str | None = None,
+        skip_math_ocr: bool = False,
     ):
         if reserved_tokens is not None and int(reserved_tokens) < 0:
             raise ValueError("reserved_tokens must be a non-negative integer.")
         t_start = time.perf_counter()
-        raw_text, source_meta = self.extractor.extract(filename, content)
+        raw_text, source_meta = self.extractor.extract(
+            filename,
+            content,
+            skip_math_ocr=bool(skip_math_ocr),
+        )
         extraction_ms = (time.perf_counter() - t_start) * 1000
         return self._optimize_extracted(
             filename=filename,
@@ -114,6 +119,7 @@ class TokenFlowPipeline:
         reserved_tokens: int = 0,
         system_prompt: str = "",
         tokenizer_name: str | None = None,
+        skip_math_ocr: bool = False,
     ):
         """Extract multiple heterogeneous files, fuse into one context, and optimize."""
         if not files:
@@ -133,6 +139,7 @@ class TokenFlowPipeline:
                 reserved_tokens=int(reserved_tokens or 0),
                 system_prompt=system_prompt or "",
                 tokenizer_name=tokenizer_name,
+                skip_math_ocr=bool(skip_math_ocr),
             )
 
         t_start = time.perf_counter()
@@ -147,7 +154,11 @@ class TokenFlowPipeline:
         diagram_used = False
 
         for fname, content in files:
-            text, meta = self.extractor.extract(fname, content)
+            text, meta = self.extractor.extract(
+                fname,
+                content,
+                skip_math_ocr=bool(skip_math_ocr),
+            )
             blocks.append(f"[Source: {fname}]\n{text}")
             file_summaries.append(
                 {
@@ -277,17 +288,46 @@ class TokenFlowPipeline:
         optional_positions = [
             i for i in range(len(sentences)) if i not in mandatory_positions
         ]
+        q_info = opt.parse_query(query)
         fallback_rel = [0.0] * len(sentences)
-        if any(sentences[i] not in score_map for i in optional_positions):
-            q_info = opt.parse_query(query)
-            if q_info["is_specific"]:
-                fallback_rel = opt.compute_query_relevance(sentences, q_info)
+        if any(sentences[i] not in score_map for i in optional_positions) and q_info["is_specific"]:
+            fallback_rel = opt.compute_query_relevance(sentences, q_info)
 
-        # Drop lowest-priority optional prose sentences first (tie-break: later sentence).
-        optional_drop_order = sorted(
-            optional_positions,
-            key=lambda i: (score_map.get(sentences[i], fallback_rel[i]), -i),
-        )
+        def _drop_key(i: int) -> tuple[float, int]:
+            return (score_map.get(sentences[i], fallback_rel[i]), -i)
+
+        # In general summarization mode, preserve one anchor body sentence per
+        # non-front-matter section until all secondary/front-matter sentences
+        # have been trimmed, preventing tight budgets from wiping out whole
+        # chapters such as System Limitations or Evaluation Results.
+        if not q_info["is_specific"] and len(optional_positions) > 1:
+            from app.services.optimizer import _is_heading_sentence
+
+            sec_ids, front_ids = opt._assign_sections(sentences)
+            opt_set = set(optional_positions)
+            best_body: dict[int, tuple[float, int]] = {}
+            best_any: dict[int, tuple[float, int]] = {}
+            for pos in optional_positions:
+                sid = sec_ids[pos]
+                if sid in front_ids:
+                    continue
+                if re.fullmatch(r"\[Page\s+\d+[^\]]*\]", sentences[pos].strip()):
+                    continue
+                sc = score_map.get(sentences[pos], fallback_rel[pos])
+                if sid not in best_any or sc > best_any[sid][0]:
+                    best_any[sid] = (sc, pos)
+                if not _is_heading_sentence(sentences[pos]):
+                    if sid not in best_body or sc > best_body[sid][0]:
+                        best_body[sid] = (sc, pos)
+            anchors = {
+                best_body[sid][1] if sid in best_body else best_any[sid][1]
+                for sid in best_any
+            } & opt_set
+            tier_secondary = sorted((p for p in optional_positions if p not in anchors), key=_drop_key)
+            tier_anchors = sorted((p for p in optional_positions if p in anchors), key=_drop_key)
+            optional_drop_order = tier_secondary + tier_anchors
+        else:
+            optional_drop_order = sorted(optional_positions, key=_drop_key)
 
         # Pass B: Drop lowest-priority optional sentences until the prompt fits.
         active = set(range(len(sentences)))
@@ -534,13 +574,21 @@ class TokenFlowPipeline:
         }
         t_assembled = time.perf_counter()
 
-        # Evaluation computes ROUGE-1/2/L + cached BERTScore F1 only when asked.
+        # Pure-Python ROUGE-1/2/L runs in <20 ms so always populate it;
+        # slow CPU BERTScore runs only when `evaluate=True`.
         evaluation = None
         evaluation_ms = None
-        if evaluate:
+        if working_text.strip():
             t_eval_start = time.perf_counter()
             evaluation = evaluator.evaluate_optimization(
-                working_text, context, reduction
+                working_text,
+                context,
+                reduction,
+                include_bertscore=bool(evaluate),
+            )
+            evaluation["factual_consistency"] = optimizer.validate_factual_consistency(
+                working_text,
+                context,
             )
             evaluation_ms = round((time.perf_counter() - t_eval_start) * 1000, 1)
 
@@ -620,6 +668,7 @@ class TokenFlowPipeline:
         query="",
         targets=None,
         include_bertscore=False,
+        skip_math_ocr: bool = False,
     ):
         """
         Sweep multiple compression targets on the same extracted document to
@@ -628,7 +677,11 @@ class TokenFlowPipeline:
         if targets is None:
             targets = [0.2, 0.35, 0.5, 0.65, 0.8]
 
-        raw_text, source_meta = self.extractor.extract(filename, content)
+        raw_text, source_meta = self.extractor.extract(
+            filename,
+            content,
+            skip_math_ocr=bool(skip_math_ocr),
+        )
 
         working_text = raw_text
         section_info = None

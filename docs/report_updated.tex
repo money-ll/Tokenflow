@@ -1,0 +1,1725 @@
+% TU, IOE, HIMALAYA COLLEGE OF ENGINEERING — BCT Project Report Template
+\documentclass[12pt,openany]{report}
+\setlength{\parindent}{0pt}
+
+% Page geometry
+\usepackage[
+    a4paper,
+    left=1.5in,
+    right=1.25in,
+    top=1.25in,
+    bottom=1.25in
+]{geometry}
+\usepackage{float}
+\usepackage{parskip}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{needspace}
+\usepackage{etoolbox}
+\linespread{1.3}
+\usepackage{graphicx}
+\usepackage{times}
+\usepackage{svg}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+\hyphenation{BERT-Score Token-Flow Py-Tesseract Py-MuPDF Trans-formers Easy-OCR Tr-OCR}
+\emergencystretch=3em
+
+% Slightly tighten bibliography spacing to avoid a lone trailing reference page
+\AtBeginEnvironment{thebibliography}{%
+    \setlength{\itemsep}{2pt plus 1pt minus 1pt}%
+    \setlength{\parskip}{0pt}%
+}
+
+\titlespacing*{\chapter}{0pt}{-25pt}{12pt}
+\titlespacing*{\section}{0pt}{0pt}{5pt}
+\titlespacing*{\subsection}{0pt}{5pt}{5pt}
+\titleformat{\chapter}[hang]
+{\normalfont\LARGE\bfseries}
+{\chaptertitlename\ \thechapter.}
+{1em}
+{}
+
+% -------------------------------------------------------
+% COVER PAGE
+% -------------------------------------------------------
+\begin{document}
+
+\pagenumbering{gobble}
+\begin{titlepage}
+\centering
+\includegraphics[scale=0.4]{logotu.jpg}\\[0.4cm]
+{\large\bfseries
+TRIBHUVAN UNIVERSITY\\[2pt]
+INSTITUTE OF ENGINEERING\\[2pt]
+HIMALAYA COLLEGE OF ENGINEERING\\[4pt]
+[CODE: CT 755]
+}
+\\
+\vspace{0.4cm}
+{\normalsize A FINAL YEAR PROJECT REPORT}\\[2pt]
+{\normalsize ON}\\[0.3cm]
+{\uppercase{\large\bfseries TokenFlow: Multimodal Token Optimization Middleware for Large Language Models}}
+\vspace{0.35cm}
+
+{\normalsize\bfseries\underline{SUBMITTED BY:}}\\[0.5cm]
+{\normalsize
+MANIL GHIMIRE (HCE079BCT016) \\[2pt]
+MANISH JUNG B.C. (HCE079BCT017) \\[2pt]
+NITESH KUMAR UPADHYAY (HCE079BCT022)\\[2pt]
+SAURAV SINGH TAJPURIYA (HCE079BCT036)
+}
+\\
+
+\vspace{0.5cm}
+{\small
+A FINAL YEAR PROJECT REPORT SUBMITTED TO THE DEPARTMENT OF\\
+ELECTRONICS AND COMPUTER ENGINEERING IN PARTIAL\\
+FULFILLMENT OF THE REQUIREMENT FOR BACHELOR'S\\
+DEGREE IN COMPUTER ENGINEERING
+}\\
+\vspace{0.5cm}
+{\normalsize DEPARTMENT OF ELECTRONICS AND COMPUTER ENGINEERING}\\[0.4cm]
+{\normalsize LALITPUR, NEPAL}\\[0.3cm]
+
+\textbf{August, 2026}
+\end{titlepage}
+
+% -------------------------------------------------------
+% TITLE PAGE
+% -------------------------------------------------------
+\newpage
+\pagenumbering{gobble}
+\begin{center}
+
+    \uppercase{{\LARGE \textbf{TokenFlow: Multimodal Token Optimization Middleware for Large Language Models}}}\\[1.5cm]
+
+\vspace{0.4cm}
+{\large\textbf{SUPERVISED BY:}}\\[0.3cm]
+{\large
+Er. KRISHNANAND BADU
+}
+\\[1.5cm]
+
+    {\large \textbf{SUBMITTED BY:}}\\[0.3cm]
+
+    \uppercase{{\large
+    Manil Ghimire (HCE079BCT016)\\
+    Manish Jung B.C. (HCE079BCT017)\\
+    Nitesh Kumar Upadhyay (HCE079BCT022)\\
+    Saurav Singh Tajpuriya (HCE079BCT036)\\[1.5cm]}}
+
+    {\uppercase{\large
+    A final year project report submitted in partial fulfillment of the requirements for the\\
+    \textbf{Bachelor's Degree in Computer Engineering}}}\\[1.5cm]
+
+    {\large
+    Department of Electronics and Computer Engineering\\
+    \textbf{HIMALAYA COLLEGE OF ENGINEERING}\\
+    Tribhuvan University\\
+    Lalitpur, Nepal\\[2cm]
+    \textbf{August, 2026}}
+\end{center}
+\newpage
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\chapter*{Acknowledgments}
+We would like to express our sincere gratitude to everyone who supported and
+guided us throughout the preparation of this final year project report.
+First and foremost, we are deeply thankful to the Department of Electronics and
+Computer Engineering of Himalaya College of Engineering, for providing us
+with the opportunity, resources, and academic environment necessary to carry out
+this work.
+
+We extend our heartfelt appreciation to \textbf{Er. Devendra Kathayat}, Head of
+Department, and \textbf{Er. Ramesh Tamang}, Deputy Head of
+Department, for their valuable guidance, constant encouragement, and insightful
+suggestions. Their leadership and support have greatly contributed to shaping the
+direction of this project.
+
+We are also sincerely grateful to \textbf{Er. Narayan Adhikari}, Major Project
+Coordinator, for his dedicated mentorship, constructive feedback, and continuous
+supervision, as well as to our project supervisor \textbf{Er. Krishnanand Badu}.
+Their technical insights and thoughtful guidance have been instrumental in
+refining our design and improving the overall quality of this project report. We
+would also like to acknowledge all the faculty members of the department for their
+cooperation, encouragement, and willingness to share their knowledge and
+expertise with us throughout our academic journey.
+
+Finally, we extend our sincere thanks to our friends and families for their continuous
+motivation and support, which helped us remain focused and committed during the
+development of this final year project report.
+
+\medskip
+\noindent Group Members:\\
+Manil Ghimire (HCE079BCT016)\\
+Manish Jung B.C. (HCE079BCT017)\\
+Nitesh Kumar Upadhyay (HCE079BCT022)\\
+Saurav Singh Tajpuriya (HCE079BCT036)
+
+\chapter*{Abstract}
+
+This project presents \textbf{TokenFlow}, a multimodal token optimization middleware designed to reduce token consumption and operational costs when using Large Language Models (LLMs) such as GPT, Claude, and Gemini. The system processes heterogeneous inputs---plain text, Word documents, digital and scanned PDFs, printed and handwritten images, mathematical expressions, and photographs---through modality-specific extraction pipelines before applying unified token compression.
+
+Digital PDFs use PyMuPDF for native text, table, and single-line math span extraction, with per-page EasyOCR fallback for scanned content. Images are routed by a lightweight heuristic classifier through EasyOCR, TrOCR, \texttt{pix2tex}, and \path{microsoft/Florence-2-base}. Detected mathematical equations and structured blocks are protected with placeholders during compression so their LaTeX syntax remains intact. Extracted text passes through a custom pipeline comprising Unicode normalization, phrase compaction, contradiction-aware TF-IDF deduplication ($\theta = 0.86$), importance-weighted sentence selection, negation-safe word reduction, and optional BART abstractive refinement with sentence/paragraph-aware chunking and factual validation. A FastAPI backend and React web interface provide multi-file fusion, persistent SQLite history and caching, stage-by-stage latency profiling, compression-ratio sensitivity analysis, and model-agnostic LLM forwarding.
+
+Evaluated with \textit{tiktoken} (\texttt{cl100k\_base}), live BERTScore F1 (\path{facebook/bart-large-mnli}), ROUGE-1/2/L F1, factual consistency checks, and 125 passing automated tests across 16 backend modules, TokenFlow achieved \textbf{45.13\%} Token Reduction Rate (TRR) at the default target while preserving all \textbf{17/17} equations on the 41-page project report (and up to \textbf{72.13\%} TRR with optional BART refinement), alongside 45\%--51\% TRR across text, PDF, OCR, handwriting, and photograph modalities.
+
+\medskip
+\noindent\textbf{Keywords:} \textit{token optimization}, \textit{multimodal processing},
+\textit{large language models}, \textit{optical character recognition},
+\textit{handwriting recognition}, \textit{mathematical expression recognition},
+\textit{abstractive summarization}, \textit{prompt compression}
+
+\cleardoublepage
+\renewcommand{\contentsname}{Table of Contents}
+\tableofcontents
+\cleardoublepage
+\listoffigures
+\addcontentsline{toc}{chapter}{\numberline{}List of Figures}
+\cleardoublepage
+\listoftables
+\addcontentsline{toc}{chapter}{\numberline{}List of Tables}
+\cleardoublepage
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{\numberline{}List of Abbreviations}
+\begin{tabular}{ll}
+\textbf{AI}       & Artificial Intelligence \\
+\textbf{API}      & Application Programming Interface \\
+\textbf{BART}     & Bidirectional and Auto-Regressive Transformer \\
+\textbf{BERT}     & Bidirectional Encoder Representations from Transformers \\
+\textbf{CNN}      & Convolutional Neural Network \\
+\textbf{CRAFT}    & Character Region Awareness for Text Detection \\
+\textbf{CRNN}     & Convolutional Recurrent Neural Network \\
+\textbf{CTC}      & Connectionist Temporal Classification \\
+\textbf{DFD}      & Data Flow Diagram \\
+\textbf{GPU}      & Graphics Processing Unit \\
+\textbf{JSON}     & JavaScript Object Notation \\
+\textbf{LLM}      & Large Language Model \\
+\textbf{ML}       & Machine Learning \\
+\textbf{NLP}      & Natural Language Processing \\
+\textbf{NLTK}     & Natural Language Toolkit \\
+\textbf{OCR}      & Optical Character Recognition \\
+\textbf{PDF}      & Portable Document Format \\
+\textbf{REST}     & Representational State Transfer \\
+\textbf{ROUGE}    & Recall-Oriented Understudy for Gisting Evaluation \\
+\textbf{SDLC}     & Software Development Lifecycle \\
+\textbf{TF-IDF}   & Term Frequency--Inverse Document Frequency \\
+\textbf{TrOCR}    & Transformer-based Optical Character Recognition \\
+\textbf{TRR}      & Token Reduction Rate \\
+\textbf{UI}       & User Interface \\
+\textbf{ViT}      & Vision Transformer \\
+\textbf{VLM}      & Vision-Language Model \\
+\textbf{YOLO}     & You Only Look Once \\
+\end{tabular}
+
+\clearpage
+\pagenumbering{arabic}
+\chapter{INTRODUCTION}
+\section{Background Information}
+The rapid advancement of large language models (LLMs) such as GPT, Claude, and Gemini has significantly improved natural language processing, document understanding, and automated content generation. These systems can process diverse data formats including plain text, structured documents, and visual inputs. However, their performance is constrained by a key limitation known as the context window, which restricts the number of tokens that can be processed in a single interaction.
+
+A token represents a unit of text, typically a word or subword, and even moderately sized documents can quickly exceed token limits. This becomes problematic in real-world scenarios where documents are often long, redundant, and information-dense. Additionally, since many commercial LLM APIs charge based on token usage, excessive or unprocessed input leads to increased operational costs and inefficiencies.
+The challenge becomes more complex when dealing with multimodal inputs such as PDFs and images. PDFs may contain both machine-readable text and scanned content requiring OCR, while images can include embedded text, mathematical expressions, or real-world scenes. Each of these requires different preprocessing techniques before being effectively used by LLMs.
+
+Existing solutions for token reduction are often limited and fragmented. Techniques like truncation may remove important information, while summarization can distort meaning. Most preprocessing methods focus only on text and fail to handle multimodal data effectively. This creates a gap in developing a unified system capable of efficiently handling diverse input formats.
+
+Therefore, there is a strong need for an integrated, multimodal preprocessing framework that can reduce token usage while preserving semantic integrity. Such a system would improve efficiency, reduce costs, and enhance the practical usability of LLMs in real-world applications.
+
+\needspace{8\baselineskip}
+\section{Problem Statement}
+Despite the capabilities of modern LLMs, their application in real-world document processing is limited by inefficient token usage caused by unprocessed and heterogeneous input data. Inputs such as text documents, PDFs, and images often contain redundant, irrelevant, or poorly structured information. Directly feeding such data into LLMs leads to unnecessary token consumption, increased costs, and reduced model performance due to noise and context overflow.
+
+Furthermore, handling different data formats introduces additional complexity, as text may include duplication, PDFs require parsing or OCR, and images demand specialized processing for textual, mathematical, or visual elements. Current systems lack a unified solution that can handle printed text, handwritten English content, and visual scenes within a single pipeline, forcing reliance on separate tools or inefficient processing. This reinforces the need for a comprehensive multimodal token optimization system capable of efficiently preprocessing heterogeneous English-language data before it is submitted to an LLM.
+
+\section{Objective}
+\begin{itemize}
+    \item To design and implement a unified multimodal preprocessing system for efficiently handling textual and document-based inputs, including plain text and PDF files, with the goal of reducing token usage while preserving essential information.
+    \item To develop an advanced processing framework for visual inputs, including images and handwritten English content, enabling accurate extraction and transformation into structured, token-efficient representations.
+\end{itemize}
+
+\section{Scope and Application}
+The scope of this project involves the development of a unified multimodal system focused on token reduction and efficient input representation for LLM-based applications. The system processes both document-based and visual inputs in English, transforming them into a compact, structured format that minimizes token usage while maintaining semantic integrity.
+
+For document-based inputs, the system handles plain text, Word documents, and PDF files. It applies preprocessing techniques such as text cleaning, normalization, redundancy removal, and structuring to eliminate unnecessary tokens. PDF processing includes both direct text extraction and OCR for scanned documents, ensuring relevant information is captured while avoiding duplication and noise.
+
+For visual inputs, the system processes images and handwritten English content. It extracts embedded text, recognizes handwritten English characters, interprets mathematical expressions, and analyzes visual elements. The extracted information is converted into concise textual descriptions or structured formats optimized for minimal token usage.
+
+A key aspect of the system is its ability to integrate outputs from different modalities into a single token-efficient representation, ensuring only meaningful information is passed to the LLM. The modular design allows flexibility in integrating various tools and models for OCR, image analysis, and language processing.
+The system has applications in academic research, government documentation, legal processing, and educational tools, improving efficiency, reducing costs, and enhancing practical LLM usability wherever multi-format English-language data is common.
+
+\chapter{LITERATURE REVIEW}
+
+Recent advancements in Artificial Intelligence (AI) and Large Language Models
+(LLMs) have enabled systems to process and understand information from multiple
+sources such as text documents, PDF files, and images. However, these inputs often
+contain redundant, noisy, or irrelevant information that increases processing time,
+token consumption, and computational cost. To address these challenges, researchers
+have proposed various techniques for information extraction, document understanding,
+image analysis, text summarization, and prompt optimization.
+
+This chapter reviews the major technologies and existing research works related
+to the proposed Multimodal Prompt Optimization System. The review focuses
+on document processing, Optical Character Recognition (OCR), computer vision,
+vision-language models, prompt engineering, and evaluation techniques.
+
+The increasing adoption of Large Language Models (LLMs) has enabled significant
+advancements in natural language understanding, content generation, and
+conversational AI. However, these models are constrained by context-window
+limitations and token-based pricing mechanisms, making efficient utilization of
+input tokens an important research challenge. As a result, recent studies have
+focused on document compression, prompt optimization, multimodal understanding,
+and retrieval-based techniques to reduce token consumption while maintaining
+information quality.
+
+Transformer-based architectures form the foundation of modern LLMs. The
+self-attention mechanism introduced in Transformer models enables efficient
+processing of sequential data and has become the basis of state-of-the-art
+language models \cite{vaswani2017attention}. Recent models such as GPT-4
+demonstrate remarkable capabilities in reasoning, summarization, and
+knowledge-intensive tasks; however, their performance remains constrained by
+context-window size and computational cost \cite{openai2023gpt4}.
+
+Document extraction and Optical Character Recognition (OCR) technologies play
+a crucial role in converting unstructured documents into machine-readable text.
+OCR systems are particularly important when processing scanned PDFs and
+image-based documents. Tesseract OCR has become one of the most widely adopted
+open-source OCR engines due to its accuracy and flexibility in extracting textual
+information from images and scanned documents \cite{smith2007tesseract}. Modern
+deep-learning OCR pipelines build upon scene-text detectors such as CRAFT, which
+localizes individual characters and their spatial affinities \cite{baek2019craft},
+and open-source multilingual toolkits such as EasyOCR that combine CRAFT
+detection with neural sequence recognition \cite{jaidedai2020easyocr}. For
+handwritten documents, TrOCR demonstrated that an end-to-end Vision Transformer
+encoder paired with a Transformer text decoder significantly outperforms
+traditional CNN--RNN OCR pipelines \cite{li2023trocr}. Similarly, for
+mathematical notation, \texttt{pix2tex} leverages a Vision Transformer backbone to
+translate equation images directly into compilable LaTeX sequences
+\cite{blecher2022pix2tex}. For structured document understanding, LayoutLM
+extended OCR pipelines by jointly pre-training on text and layout information,
+enabling models to understand the spatial arrangement of content in document
+images such as forms and scanned files \cite{xu2020layoutlm}.
+
+Text summarization techniques have been extensively explored to reduce the volume
+of textual content while preserving essential information. Transformer-based models
+such as BART have demonstrated strong performance in abstractive summarization
+tasks and are capable of generating concise representations of large documents
+\cite{lewis2020bart}. Such approaches are directly applied in TokenFlow to reduce
+token usage before submitting content to LLMs.
+
+Prompt compression has emerged as a specialized research area focused on
+minimizing token consumption while maintaining model performance. LLMLingua
+demonstrated that prompts can be compressed significantly without substantial
+degradation in task accuracy by identifying and retaining only the most informative
+parts of an input prompt, thereby reducing inference cost and latency
+\cite{jiang2023llmlingua}. This was further advanced by LLMLingua-2, which
+introduced a data distillation approach for task-agnostic prompt compression,
+achieving improved faithfulness and efficiency \cite{pan2024llmlingua2}.
+
+Image understanding has become increasingly important in multimodal AI systems.
+Object detection models such as YOLO enable efficient identification of objects
+and regions of interest within images \cite{redmon2016yolo}. For visual feature
+extraction, Vision Transformers demonstrated that patch-based transformer
+architectures can serve as strong backbones for multimodal systems
+\cite{dosovitskiy2021vit}. BLIP-2 further advanced vision-language understanding
+by bootstrapping pre-training with frozen image encoders and large language models,
+providing a foundation for visual scene description \cite{li2023blip2}.
+
+Qwen2-VL is a vision-language model family that introduces Naive Dynamic Resolution
+and Multimodal Rotary Position Embedding (M-RoPE), enabling fine-grained perception
+of images at arbitrary resolutions as well as strong visual reasoning and document
+understanding \cite{wang2024qwen2vl}. Because of these multimodal capabilities,
+Qwen2-VL was considered in TokenFlow's conceptual architecture as a vision-language
+backend for object-grounded image description. For lightweight, low-latency
+deployment on consumer GPUs, unified vision foundation models such as Florence-2
+further demonstrate that compact prompt-driven models can produce rich, structured
+image descriptions without the memory footprint of larger VLMs
+\cite{xiao2024florence2}.
+
+The quality of compressed or summarized content is commonly evaluated using
+automated metrics. ROUGE is widely used for measuring lexical overlap between
+generated summaries and reference texts \cite{lin2004rouge}. BERTScore extends
+this evaluation by utilizing contextual embeddings to assess semantic similarity
+and has shown strong correlation with human judgment \cite{zhang2020bertscore}.
+
+Despite these advancements, most existing systems focus on individual tasks such
+as OCR, summarization, prompt compression, or image understanding independently.
+Limited research has been conducted on developing an integrated middleware
+platform capable of processing documents, PDFs, images, and OCR outputs while
+simultaneously optimizing token usage before LLM inference. Existing solutions
+also lack comprehensive token analysis and cost-estimation mechanisms.
+
+Therefore, the proposed TokenFlow system aims to bridge this gap by integrating
+OCR, multimodal content extraction, summarization, image understanding, and token
+optimization into a unified middleware framework. The system is designed to reduce
+token consumption while preserving semantic information, thereby improving the
+efficiency and cost-effectiveness of Large Language Model applications.
+
+\chapter{REQUIREMENT ANALYSIS}
+
+\section{Requirement Analysis}
+
+The proposed project, \textbf{TokenFlow}, is a Multimodal Token Optimization
+Middleware for Large Language Models that accepts heterogeneous inputs---such as
+plain text files, Word documents, PDF documents, and images---and transforms them
+into compact, semantically faithful prompts before forwarding them to an external
+LLM. The system first processes each modality through a specialized extraction
+pipeline, fuses and optimizes the extracted content under a configurable token
+budget, and evaluates compression quality prior to or alongside LLM inference.
+
+The main goal of the system is to minimize token consumption, API costs, and
+context-window pressure when working with lengthy or multimodal inputs, while
+preserving essential meaning, negations, tables, and mathematical expressions.
+
+\subsection{Functional Requirements}
+
+The system should be able to perform the following functions:
+\begin{itemize}
+    \item \textbf{Input Management:}
+    The system should allow users to upload plain text (\texttt{.txt}), Word
+    documents (\texttt{.docx}), digital or scanned PDF (\texttt{.pdf}), and
+    image (\texttt{.png}, \texttt{.jpg}, \texttt{.jpeg}, \texttt{.tif},
+    \texttt{.tiff}) files, either individually or as multi-file batches, and
+    validate file types and upload limits prior to processing. Support for
+    additional office formats (such as \texttt{.pptx} and \texttt{.xlsx}) is
+    designated as future scope.
+    \item \textbf{Text Processing Module:}
+    The system should normalize and clean extracted text, compact verbose
+    phrases, remove near-duplicate sentences while respecting factual
+    consistency, apply negation-safe word reduction, and optionally refine long
+    textual content using BART-based abstractive summarization.
+    \item \textbf{PDF Processing Module:}
+    The system should extract native text from digital PDFs, automatically fall
+    back to OCR for scanned pages, identify and format tables as structured
+    Markdown, and extract mathematical expressions into LaTeX.
+    \item \textbf{Image Processing Module:}
+    The system should classify whether an uploaded image contains printed text,
+    handwritten English text, mathematical expressions, visual scenes, or mixed
+    content. It should extract printed text using EasyOCR, recognize handwritten
+    English text using TrOCR, convert mathematical expressions into protected
+    LaTeX blocks using \texttt{pix2tex}, and generate structured visual
+    descriptions using a vision-language model.
+    \item \textbf{Multimodal Fusion and Prompt Optimization:}
+    The system should merge content extracted across active modalities, protect
+    equations and structured blocks during compression, enforce configurable
+    reduction ratios or hard token budgets measured with \texttt{tiktoken}, and
+    assemble a clean structured prompt for model-agnostic LLM forwarding.
+    \item \textbf{Evaluation, Persistence, and API Services:}
+    The system should measure Token Reduction Rate (TRR), stage-by-stage
+    latency, factual consistency, ROUGE-1/2/L F1, BERTScore F1, and
+    compression-ratio sensitivity tradeoffs. It should persist run history and
+    analytics in SQLite and expose REST API endpoints through a FastAPI backend.
+\end{itemize}
+
+\subsection{Non-Functional Requirements}
+
+\begin{itemize}
+    \item The optimized prompts should preserve the core meaning, negations,
+    numeric facts, and mathematical structure of the original input.
+    \item The user interface should be simple and intuitive, allowing users to
+    upload files, tune compression targets, inspect quality metrics, and forward
+    prompts without technical expertise.
+    \item The architecture should be modular and model-agnostic, supporting the
+    integration of additional file formats, newer extraction models, and
+    interchangeable LLM providers in the future.
+\end{itemize}
+
+\section{Feasibility Study}
+
+A feasibility study was conducted to determine whether the proposed multimodal
+token optimization middleware can be successfully developed and deployed.
+
+\subsection{Technical Feasibility}
+
+The project is technically feasible because all required libraries and models
+are open source and well supported: scikit-learn, NLTK, Hugging Face
+Transformers (BART, TrOCR, Florence-2), and \texttt{tiktoken} for optimization
+and evaluation; PyMuPDF, EasyOCR, and \texttt{pix2tex} for PDF, OCR, and math
+extraction; SQLite for storage; FastAPI and React for the web stack; and
+model-agnostic REST interfaces for GPT-4o, Gemini, and Claude. All components
+integrate cleanly in Python under a modular architecture that simplifies
+independent testing, caching, and future upgrades.
+
+\subsection{Economic Feasibility}
+The project is economically feasible because all development libraries,
+open-weight models, and web frameworks are free to use and run on a standard
+personal computer with a consumer GPU. The only optional operational cost is
+external LLM API usage, which TokenFlow itself reduces by minimizing input
+tokens prior to inference.
+
+\subsection{Operational Feasibility}
+The system is straightforward to operate: users upload one or more text,
+document, or image files, optionally specify a query and target compression
+level, and immediately receive the optimized prompt, token savings, quality
+metrics, and optional LLM response. It directly benefits students, researchers,
+educators, and professionals handling lengthy multimodal documents.
+
+\subsection{Schedule Feasibility}
+The project followed a five-phase academic timeline:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+    \item Requirement analysis and system design.
+    \item Development of text, PDF, and image processing pipelines.
+    \item Token optimization, BART refinement, and FastAPI/React integration.
+    \item Quantitative evaluation (TRR, ROUGE, BERTScore, latency, sensitivity).
+    \item Documentation and final deployment.
+\end{enumerate}
+Because each module was developed and tested independently prior to integration,
+the schedule was realistic and manageable.
+
+\chapter{SYSTEM DESIGN}
+\section{Use Case Diagram}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.05\linewidth]{useCase.drawiofinal.png}
+    \caption{Use Case Diagram}
+    \label{fig:usecase}
+\end{figure}
+The use case diagram in Figure~\ref{fig:usecase} illustrates how users interact with the Multimodal Prompt Optimization System and how the system communicates with the LLM API to generate responses. The user can provide input in three different forms: text, PDF documents, or images. Each type of input triggers a corresponding internal process, such as text processing, PDF content extraction, or image analysis. The outputs from these processes are combined to generate a structured prompt, which is then sent to the language model through the LLM API. After processing the prompt, the AI returns the final response, which is presented to the user for viewing. Overall, the diagram highlights the main functionalities available to the user, the internal operations performed by the system, and the interaction with the AI model to deliver the final result.
+
+\section{Data Flow Diagram}
+\subsection{DFD - 0}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{DFD-0.drawio.png}
+    \caption{DFD Level - 0}
+    \label{fig:dfd0}
+\end{figure}
+Figure~\ref{fig:dfd0} is a Level-0 DFD (context diagram) showing the whole system as one process. The user sends text, PDF, or images into the ``Multimodal Prompt Optimization System,'' which converts them into an optimized prompt and sends it to the LLM API. The LLM API replies with its response, and the system returns the optimized prompt, LLM response, and evaluation report to the user.
+
+\subsection{DFD - 1}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{dfd-1.drawio (1)final.png}
+    \caption{DFD Level - 1}
+    \label{fig:dfd1}
+\end{figure}
+This DFD Level 1 illustrates the detailed flow of data within the system. The user can provide input in the form of text, images, or PDF documents, each of which is handled by its respective processing module. The Text Processing module generates compact text representations, the Image Processing module extracts image descriptions and relevant information, and the PDF Processing module produces structured data from digital or scanned PDFs. These outputs are then sent to the Prompt Optimization and Generation module, where they are combined into a single optimized prompt. The optimized prompt is stored in the Optimized Prompt Repository and is used both for evaluation and communication with the AI model. The Evaluation Module analyzes the effectiveness of the optimized prompt and records its findings in the Performance Log, while the LLM API Communication process sends the prompt to the external LLM API and receives the final response. This response is logged in the Response Log and delivered back to the user. Overall, the diagram demonstrates the complete journey of data from user input to AI-generated output, along with the mechanisms for storing and evaluating system performance.
+
+\section{Class Diagram}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.05\linewidth]{class diagram.drawio.png}
+    \caption{Class Diagram}
+    \label{fig:classdiagram}
+\end{figure}
+
+This class diagram represents the overall structure of the system and shows how different modules work together to process multimodal inputs and generate optimized prompts for an AI model. The \texttt{TextProcessingModule} cleans and optimizes textual data, while the \texttt{PDFProcessingModule} extracts information from digital and scanned PDF documents. The extracted content, along with image data handled by the \texttt{ImageProcessingModule}, is used to identify text, mathematical expressions, objects, and image descriptions. These outputs are combined by the \texttt{StructuredPromptGenerator} to create a unified prompt, which is refined by the \texttt{PromptOptimizationModule} to remove redundancy and fit token limits. The optimized prompt is sent to the AI model through the \texttt{LLMAPIClient}, which manages API communication and retrieves responses. Finally, the \texttt{EvaluationModule} assesses the effectiveness of the optimization process by comparing prompts and measuring metrics such as token reduction and response quality. Overall, the diagram illustrates the responsibilities of each component and the flow of data throughout the system.
+
+\section{System Flowchart}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.1\linewidth]{workflow.drawio (1)final.png}
+    \caption{System Flowchart}
+    \label{fig:systemflowchart}
+\end{figure}
+This flowchart describes the full pipeline of how the system handles multimodal inputs and produces an AI-generated response. It begins when the user submits an input in the form of text, a PDF document, or an image. A token analyzer first inspects the input to estimate its raw token count and guide efficient processing.
+
+If the input is text or a PDF, the system extracts the content, removes noise through preprocessing, and applies compression and optional summarization to condense the information while preserving key meaning. If the input is an image, it is first classified to determine its nature. Based on the classification, different specialized tools are used: OCR engines extract printed or handwritten English text, object detectors identify visual scenes, and math recognition models extract equations. A vision-language model (such as Qwen2-VL or Florence-2) then produces a meaningful textual description of visual content.
+
+After processing all modalities, the system performs multimodal fusion, where text, image, and extracted data are merged into a single unified representation. This is then converted into a structured format and passed to a prompt optimization engine, which removes redundancy, prioritizes important information, and compresses the prompt while maintaining meaning. A second token check measures the optimized token count to ensure the prompt fits within model limits before sending it to the LLM API.
+
+The LLM processes the optimized prompt and generates a response. Output quality is evaluated using metrics such as ROUGE and BERTScore, along with efficiency measures like token reduction, to assess how well the system performed. Finally, the refined and validated result is presented as the final output to the user.
+
+Overall, the flowchart shows a complete intelligent pipeline that transforms raw multimodal inputs into structured understanding, optimizes it for AI processing, generates responses, and evaluates performance before delivering the final result.
+
+\chapter{PROPOSED METHODOLOGY}
+
+\section{System Architecture}
+
+The proposed system is organized into nine distinct layers, each responsible
+for a specific stage of the processing pipeline. These layers are the
+Presentation Layer, the Input Processing Layer, the Multimodal Extraction
+Layer, the Knowledge Fusion Layer, the Prompt Optimization Layer, the LLM
+Interaction Layer, the Data Layer, the Evaluation Layer, and the Response
+Layer. The overall architecture is illustrated in
+Figure~\ref{fig:systemarchitecture}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{system.drawio (1)final.png}
+    \caption{Overall System Architecture of the Proposed Middleware}
+    \label{fig:systemarchitecture}
+\end{figure}
+
+The Presentation Layer serves as the interface between the user and the system.
+It accepts multimodal file uploads including plain text, Word documents, PDF
+documents, images, and screenshots, and displays the final output back to the
+user upon completion of the pipeline.
+
+The Input Processing Layer receives the uploaded input and routes it to the
+appropriate processor based on its type. An Input Type Classifier determines
+whether the input is a PDF document, an image, or plain text/Word document, and
+forwards it to the PDF Processor, Image Processor, or Text Processor accordingly.
+
+The Multimodal Extraction Layer handles the actual content extraction from each
+input type. For text found in images, printed English text is handled via an
+OCR model (EasyOCR) while handwritten English text is processed using TrOCR.
+Visual content such as scenes, objects, and diagrams is processed through
+vision-language models (originally designed for YOLOv8 and Qwen2-VL, and
+implemented with Florence-2-base for low-latency local inference). Mathematical
+expressions are handled separately by the Formula Recognition component.
+
+The Knowledge Fusion Layer receives the extracted outputs from all active
+extraction paths and merges them into a single unified representation. It
+performs text fusion across modalities, applies semantic understanding to
+resolve redundancies and relationships between the extracted content, and
+passes the consolidated result to a Structured Representation Generator that
+produces a clean, coherent text output ready for optimization.
+
+The Prompt Optimization Layer takes the structured representation and prepares
+it for submission to the LLM. It applies redundancy removal, ranks content by
+relevance, performs semantic compression, counts tokens using \texttt{tiktoken}
+to ensure the prompt stays within the context budget, and constructs the final
+optimized prompt through the Prompt Generator.
+
+The LLM Interaction Layer submits the optimized prompt to the target language
+model. The system is intentionally model-agnostic at this layer, supporting
+GPT-4o, Gemini, and Claude APIs interchangeably without requiring modifications
+to any upstream component.
+
+The Data Layer acts as the system's logging and storage backbone. It maintains
+a persistent repository of optimized prompts, logs LLM responses, caches
+expensive OCR/math extractions, and records performance data across sessions.
+This layer feeds into both the Response Layer and the Evaluation Layer to
+support output assembly and metric computation respectively.
+
+The Evaluation Layer measures system performance using four metrics: ROUGE,
+BERTScore, Token Reduction Metrics, and Factual/Prompt Quality Assessment. The
+results are passed to the Data Layer for persistent logging and to the Response
+Layer for inclusion in the final output presented to the user.
+
+The Response Layer assembles the final output displayed to the user, bringing
+together the optimized prompt, the LLM generated response, and the evaluation
+report into a single coherent result.
+
+\section{Software Development Lifecycle Model}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.12\linewidth]{Screenshot_2025-12-25_163953.png}
+    \caption{Hybrid Model of SDLC}
+    \label{fig:SDLC}
+\end{figure}
+
+The development of the TokenFlow middleware system follows a hybrid model
+combining the Prototyping Model and the Incremental Development Model
+(Figure~\ref{fig:SDLC}). A prototype was first built to validate the multimodal
+processing pipeline and the interaction between heterogeneous input types and
+the token optimization engine before full incremental construction began.
+
+\subsection{Prototyping Phase}
+
+During prototyping, the goal was to validate the end-to-end flow of multimodal
+input through the system and to verify that meaningful token reduction could be
+achieved without significant loss of semantic content.
+
+\needspace{5\baselineskip}
+\textbf{Stage 1: Requirement Analysis}
+
+This stage identified the core needs of the system, including support for plain
+text, PDF, and image inputs, modality-specific extraction pipelines, token
+measurement before and after compression, and model-agnostic LLM interfacing.
+The key evaluation metrics---Token Reduction Rate, BERTScore, and ROUGE---were
+also established at this stage.
+
+\needspace{5\baselineskip}
+\textbf{Stage 2: Initial Prototype Development}
+
+A lightweight prototype was built to demonstrate the basic flow of a single
+input modality (plain text) through the preprocessing and compression pipeline.
+The prototype included whitespace normalization, stopword reduction, and an
+initial summarization step, producing a reduced prompt exposed through a minimal
+FastAPI endpoint.
+
+\needspace{5\baselineskip}
+\textbf{Stage 3: Prototype Evaluation}
+
+The prototype was reviewed by team members and the project supervisor. Feedback
+focused on the accuracy of token counting, the risk of naively dropping
+negation words during stopword removal, and the correctness of the FastAPI
+integration. Token reduction rates were computed on sample inputs to confirm
+that substantial compression was achievable.
+
+\needspace{5\baselineskip}
+\textbf{Stage 4: Prototype Refinement}
+
+Based on the review feedback, targeted refinements were applied. The TF-IDF
+cosine similarity threshold for sentence deduplication was tuned to $\theta =
+0.86$, \texttt{tiktoken} integration was verified to use the
+\texttt{cl100k\_base} encoding consistently, negation-safe protected-vocabulary
+rules were introduced, and the image content classifier was added to route
+visual inputs through specialized extraction paths.
+
+\needspace{5\baselineskip}
+\textbf{Stage 5: Prototype Finalization}
+
+Once the prototype demonstrated stable token compression with preserved
+negations and consistent token accounting on text and PDF inputs, it was
+finalized. This validated prototype established the architectural blueprint for
+the full multimodal system and guided the modular breakdown of the incremental
+development phase.
+
+\subsection{Incremental Development Phase}
+
+Following prototype validation, the project proceeded with incremental
+development. The full system was divided into self-contained functional modules,
+each developed, tested, and integrated one at a time without disrupting
+previously verified components.
+
+\needspace{5\baselineskip}
+\textbf{Stage 1: Increment Planning}
+
+The system was decomposed into logical increments aligned with the nine
+architectural layers described in Section 5.1. Planned increments covered the
+Text and DOCX Pipeline, the PDF Pipeline (with table and math extraction), the
+Image Pipeline (printed OCR, handwriting recognition, math recognition, and
+visual captioning), the Text Compression and BART Refinement Module, the Prompt
+Assembly Module, the LLM Interface Module, the SQLite Persistence Layer, and
+the Evaluation Suite.
+
+\needspace{5\baselineskip}
+\textbf{Stage 2: Increment Design}
+
+For each increment, internal processing logic, input/output schemas, algorithm
+specifications, and interactions with adjacent services were formally defined
+prior to coding. For example, the Image Pipeline increment defined the content
+classifier heuristics, fallback order across processing paths, and the unified
+text output contract expected by the downstream compression module.
+
+\needspace{5\baselineskip}
+\textbf{Stage 3: Increment Implementation}
+
+Each module was implemented according to its design specification. Every
+extraction pipeline produces clean normalized text alongside structured
+metadata, enabling the Text Compression Module to operate uniformly regardless
+of the originating modality.
+
+\needspace{5\baselineskip}
+\textbf{Stage 4: Increment Testing}
+
+Each increment was tested independently before integration through unit and
+integration test suites. Compression tests verified TRR, factual consistency,
+protected-block integrity, ROUGE, and budget enforcement across diverse inputs,
+while multimodal tests verified OCR, handwriting, math extraction, and caption
+fusion.
+
+\needspace{5\baselineskip}
+\textbf{Stage 5: Integration of Increment}
+
+After passing individual verification, each increment was integrated into the
+FastAPI backend and React frontend. The modular pipeline architecture ensured
+that adding new extraction paths, caching, or evaluation endpoints did not
+disrupt existing functionality.
+
+\needspace{5\baselineskip}
+\textbf{Stage 6: Next Increment Progression}
+
+Development progressed module by module until all core components---text, DOCX,
+PDF, and image pipelines, extractive compression, optional BART abstractive
+refinement, prompt assembly, model-agnostic LLM forwarding, SQLite persistence,
+and automated evaluation---were implemented and integrated.
+
+This hybrid SDLC model proved well suited to TokenFlow. Prototyping enabled
+early validation of the compression hypothesis before investing in heavy visual
+models, while incremental development allowed each modality-specific component
+to be built, benchmarked, and verified independently before joining the unified
+middleware framework.
+
+\section{Token Analyzer}
+
+The Token Analyzer is responsible for measuring token counts at two critical points
+in the pipeline: once before any processing takes place, to establish a raw baseline,
+and once after prompt assembly, to capture the final compressed token count. Token
+counting is performed using the \texttt{tiktoken} library with the
+\texttt{cl100k\_base} encoding. Both measurements are forwarded to the Evaluation
+Module for computation of the Token Reduction Rate.
+
+\begin{algorithm}[H]
+\caption{Token Count Measurement}
+\begin{algorithmic}[1]
+\Require Text or file input $X$
+\Ensure Token count $T$
+\State Convert $X$ to its raw string representation $S$
+\State Load \texttt{cl100k\_base} encoding $enc$ via tiktoken
+\State $T \leftarrow \text{len}(enc.\text{encode}(S))$
+\State \Return $T$
+\end{algorithmic}
+\end{algorithm}
+
+For file inputs, the raw string representation is obtained by extracting all text
+from the file without any compression or processing, ensuring that $T_{raw}$
+accurately reflects the true unprocessed token cost of the input.
+
+\section{Input Processing Module}
+
+The Input Processing Module handles three primary input modalities: plain text
+(including Word documents), PDF documents, and images. Each modality is routed
+through a dedicated pipeline that produces a clean text string as output. These
+text strings are subsequently processed identically by the Text Compression
+Module.
+
+\subsection{Text Pipeline}
+
+Plain text input undergoes direct normalization. The normalization procedure
+removes redundant whitespace, normalizes Unicode characters (while leaving
+protected math, code, and URL spans untouched), and strips non-printable
+characters to produce a clean string ready for downstream processing.
+
+\begin{algorithm}[H]
+\caption{Text Normalization}
+\begin{algorithmic}[1]
+\Require Raw text string $T_{raw}$
+\Ensure Normalized text string $T$
+\State $T \leftarrow T_{raw}$
+\State Normalize Unicode characters in $T$
+\State Collapse consecutive whitespace characters to a single space
+\State Remove leading and trailing whitespace
+\State Remove non-printable characters
+\State \Return $T$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{PDF Pipeline}
+
+PDF documents are processed using PyMuPDF (\texttt{fitz}), which extracts raw
+text page by page while preserving document structure and formatting detected
+tables as Markdown. Pages with sparse or missing machine-readable text are
+automatically rendered and routed to EasyOCR fallback. After extraction, a
+cleaning step removes excessive whitespace, bare page numbers, headers, and
+footers, and the resulting text passes through the text normalization procedure
+described above.
+
+\begin{algorithm}[H]
+\caption{PDF Text Extraction}
+\begin{algorithmic}[1]
+\Require PDF file $F$
+\Ensure Clean text string $T$
+\State Open $F$ using PyMuPDF
+\State Initialize $T \leftarrow$ empty string
+\For{each page $p$ in $F$}
+    \State Extract raw text $t_p$ from $p$ (or run OCR fallback if scanned)
+    \State Remove excessive whitespace, headers, footers, and page numbers from $t_p$
+    \State $T \leftarrow T + t_p$
+\EndFor
+\State Apply text normalization to $T$
+\State \Return $T$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Image Pipeline}
+
+Images are processed through a content-aware multi-path approach. Before
+invoking any specialized extractor, a content classifier examines the input
+image $I$ to determine its dominant content type from the category set
+$C = \{\text{printed text, handwritten text, math, scene/object, mixed}\}$.
+Formally, in the general supervised formulation, a convolutional neural network
+$f_\theta$ parameterized by learned weights $\theta$ produces a probability
+distribution over the $|C|$ content categories:
+
+\begin{equation}
+\hat{p} = \operatorname{softmax}(f_{\theta}(I)) \in \mathbb{R}^{|C|}
+\label{eqn:classifier}
+\end{equation}
+
+The predicted content type is the category with the highest probability:
+
+\begin{equation}
+\hat{c} = \underset{c \in C}{\mathrm{arg\,max}}\ \hat{p}_c
+\label{eqn:argmax}
+\end{equation}
+
+The predicted label $\hat{c}$ determines which of the four processing paths
+(Paths A through D) or combination of paths is activated for the input image.
+(In the deployed lightweight runtime described in Chapter 6, this classification
+stage is realized through fast image-statistics heuristics over ink ratio,
+local variance, edge density, chroma, and background ratio to avoid shipping a
+separate classifier network.)
+
+\subsubsection{Path A: Printed Text Recognition}
+
+This path is applied when the image is classified as text-dominant and the
+text is printed rather than handwritten. EasyOCR \cite{jaidedai2020easyocr} (or
+PyTesseract \cite{smith2007tesseract}) is used to extract the textual content
+directly from the image. This covers a wide range of inputs including
+screenshots, scanned documents, and photographs of printed material.
+
+The OCR engine processes the input image $I$ in two stages: text region
+detection and character recognition. In the detection stage, a CRAFT
+(Character Region Awareness for Text Detection) model \cite{baek2019craft}
+identifies candidate text regions by predicting a character region score map
+$S_r$ and an affinity score map $S_a$ over the image:
+
+\begin{equation}
+(S_r, S_a) = \text{CRAFT}(I)
+\label{eqn:craft}
+\end{equation}
+
+Bounding boxes for word regions are derived by thresholding and grouping
+connected components in $S_r$. Each detected word region $w_j$ is then
+passed to a sequence recognition network based on a Convolutional Recurrent
+Neural Network (CRNN), which outputs the recognized character sequence using
+Connectionist Temporal Classification (CTC) decoding:
+
+\begin{equation}
+\text{text}_j = \text{CTCDecode}(\text{CRNN}(w_j))
+\label{eqn:crnn}
+\end{equation}
+
+The final OCR output is the concatenation of all recognized word sequences
+across detected regions:
+
+\begin{equation}
+T_{ocr} = \bigoplus_{j=1}^{M} \text{text}_j
+\label{eqn:ocr_output}
+\end{equation}
+
+where $M$ is the total number of detected word regions and $\bigoplus$ denotes
+ordered string concatenation.
+
+\subsubsection{Path B: Handwritten Text Recognition}
+
+This path is applied when the content classifier detects handwritten text in
+the image. The TrOCR large handwritten model \cite{li2023trocr} is used to
+extract handwritten English text, providing strong Transformer-based
+recognition across a range of writing styles and document qualities.
+
+\begin{algorithm}[H]
+\caption{Handwritten Text Recognition}
+\begin{algorithmic}[1]
+\Require Image $I$ classified as handwritten text
+\Ensure Extracted text $T_{hw}$
+\State $T_{hw} \leftarrow \text{TrOCR}(I)$
+\State \Return $T_{hw}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Path C: Mathematical Expression Recognition}
+
+This path is activated when an input PDF page or image contains mathematical
+expressions or equations. For simple single-line equations in digital PDFs,
+TokenFlow employs a native PDF span and font heuristic extractor to reconstruct
+clean LaTeX directly from embedded text spans with zero neural inference
+latency. For complex two-dimensional equations (such as stacked fractions,
+summations, and integrals) and standalone equation images, the system employs
+the pretrained \texttt{pix2tex} neural OCR model \cite{blecher2022pix2tex} to
+convert cropped equation regions into syntactically valid LaTeX.
+
+When \texttt{pix2tex} is invoked, the detected mathematical region is cropped
+from the input image (or processed full-image for single-equation uploads) and
+resized to the dimensions required by the model. The model consists of a Vision
+Transformer encoder and an autoregressive Transformer decoder. Let $I_{math}$
+denote the cropped mathematical expression. The encoder produces a latent
+feature representation:
+
+\begin{equation}
+z = E(I_{math})
+\label{eqn:pix_encoder}
+\end{equation}
+
+where $E(\cdot)$ denotes the vision encoder and $z$ represents the encoded
+visual features.
+
+The decoder generates the LaTeX sequence $Y$ by modeling the conditional
+probability:
+
+\begin{equation}
+P(Y \mid I_{math}) =
+\prod_{t=1}^{T}
+P(y_t \mid y_{<t}, z)
+\label{eqn:pix_decoder}
+\end{equation}
+
+where $Y=(y_1,y_2,\ldots,y_T)$ is the generated LaTeX sequence,
+$y_{<t}$ denotes the previously generated tokens, and $z$ is the encoded
+feature representation.
+
+At each decoding step, the next LaTeX token is predicted as:
+
+\begin{equation}
+y_t =
+\underset{v \in V}{\mathrm{arg\,max}}
+\;
+P(v \mid y_{<t}, z)
+\label{eqn:pix_prediction}
+\end{equation}
+
+where $V$ denotes the LaTeX vocabulary. Decoding continues until an
+end-of-sequence token is generated, yielding the final LaTeX representation of
+the expression, which is wrapped in a protected placeholder so downstream text
+compression cannot alter its syntax.
+
+\subsubsection{Path D: Object Detection and Visual Description}
+
+This path is applied when the image contains visual scenes, objects, diagrams,
+or charts. In the conceptual design, YOLOv8 \cite{redmon2016yolo} first performs
+object detection to produce a structured list of detected objects and spatial
+attributes, which is passed as a semantic hint to Qwen2-VL
+\cite{wang2024qwen2vl}, loaded in 4-bit quantization via BitsAndBytes, to
+generate an object-grounded natural language description that reduces caption
+hallucination. As detailed in Chapter 6, the deployed runtime substitutes
+\path{microsoft/Florence-2-base} \cite{xiao2024florence2} in its structured
+long-form captioning mode to meet local 6\,GB consumer-GPU memory and latency
+budgets while keeping the visual-description interface unchanged.
+
+\begin{algorithm}[H]
+\caption{Image Text Representation}
+\begin{algorithmic}[1]
+\Require Image file $I$
+\Ensure Text representation $T$
+\State $\text{type} \leftarrow \text{ContentClassifier}(I)$
+\Comment{Equations~\ref{eqn:classifier}--\ref{eqn:argmax}}
+\State $T \leftarrow$ empty string
+\If{$\text{type} \in \{\text{printed text, mixed}\}$}
+    \State $T_{ocr} \leftarrow \text{EasyOCR/PyTesseract}(I)$
+    \State $T \leftarrow T + T_{ocr}$
+\EndIf
+\If{$\text{type} \in \{\text{handwritten text, mixed}\}$}
+    \State $T_{hw} \leftarrow \text{TrOCR}(I)$
+    \Comment{Algorithm 4}
+    \State $T \leftarrow T + T_{hw}$
+\EndIf
+\If{$\text{type} \in \{\text{math, mixed}\}$}
+    \State $T_{math} \leftarrow \text{MathToLatex}(I)$
+    \Comment{Equations~\ref{eqn:pix_encoder}--\ref{eqn:pix_prediction}}
+    \State $T \leftarrow T + T_{math}$
+\EndIf
+\If{$\text{type} \in \{\text{scene/object, mixed}\}$}
+    \State $\text{hints} \leftarrow \text{ObjectDetector}(I)$
+    \State $T_{cap} \leftarrow \text{VLMDescribe}(I,\ \text{hints})$
+    \State $T \leftarrow T + T_{cap}$
+\EndIf
+\State \Return $T$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Text Compression Module}
+
+All text strings produced by the Input Processing Module, regardless of their
+original modality, are passed through the Text Compression Module. This module
+applies a structured sequence of natural language processing operations designed
+to reduce token count while retaining semantic content, grammatical boundaries,
+negations, and protected mathematical blocks as faithfully as possible.
+
+The compression pipeline executes the following operations in sequence:
+
+\textbf{Step 1: Unicode and Whitespace Normalization.} Redundant whitespace,
+excessive newlines, and non-printable characters are removed using precompiled
+regular expressions while leaving protected LaTeX, inline code, and URL spans
+unmodified.
+
+\textbf{Step 2: Phrase Compaction.} Common verbose English constructions (such
+as ``in order to'' $\rightarrow$ ``to'' and ``due to the fact that''
+$\rightarrow$ ``because'') are compacted through grammatically safe pattern
+substitutions.
+
+\textbf{Step 3: Sentence Tokenization and Contradiction-Aware Deduplication.}
+With sentence boundaries and original grammar still intact, the text is split
+into sentences and vectorized using TF-IDF. Given sentence vectors $\vec{s}_i$
+and $\vec{s}_j$, pairwise cosine similarity is computed as:
+
+\begin{equation}
+\text{sim}(s_i, s_j) = \frac{\vec{s}_i \cdot \vec{s}_j}
+{||\vec{s}_i||_2 \cdot ||\vec{s}_j||_2}
+\label{eqn:tfidf_cosine}
+\end{equation}
+
+A sentence $s_i$ is treated as a near-duplicate of a previously retained
+sentence $s_j$ if $\text{sim}(s_i, s_j) \geq \theta$, where $\theta = 0.86$ is
+the deduplication threshold, provided the two sentences do not contain
+conflicting numeric values or negation polarities.
+
+\textbf{Step 4: Importance-Weighted, Redundancy-Aware Selection.} Deduplicated
+sentences are ranked using a composite importance score combining term
+frequency, numeric content, technical named entities, protected-vocabulary
+presence, query relevance (when a task query is supplied), and a length penalty.
+Sentences are then selected under the target token budget using
+redundancy-aware selection while always preserving protected blocks.
+
+\textbf{Step 5: Negation-Safe Word Reduction or Optional BART Abstractive
+Refinement.} In the default extractive mode (for compression targets above
+25\%), safe stopword reduction removes only a narrow list of low-information
+articles and filler adverbs while explicitly exempting a protected vocabulary of
+negations, modal requirements, and logical connectives. When the user enables
+abstractive refinement, the clean grammatical prose from Step 4 (prior to
+stopword reduction) is passed to BART \cite{lewis2020bart} using sentence- and
+paragraph-aware chunking with factual consistency validation.
+
+\begin{algorithm}[H]
+\caption{Text Compression}
+\begin{algorithmic}[1]
+\Require Text string $T$, similarity threshold $\theta = 0.86$, target
+reduction $r$, abstractive flag $\text{use\_bart}$, query $q$
+\Ensure Compressed text string $T_{compressed}$
+\State $T \leftarrow \text{NormalizeWhitespace}(T)$
+\State $T \leftarrow \text{CompactPhrases}(T)$
+\State $\text{sentences} \leftarrow \text{SentenceTokenize}(T)$
+\Comment{Preserve sentence boundaries}
+\State $\text{retained} \leftarrow [\ ]$
+\For{each sentence $s_i$ in sentences}
+    \State $\text{duplicate} \leftarrow \textbf{false}$
+    \For{each sentence $s_j$ in retained}
+        \If{$\text{sim}(s_i, s_j) \geq \theta$ \textbf{and not} $\text{Conflicts}(s_i, s_j)$}
+            \Comment{Equation~\ref{eqn:tfidf_cosine}}
+            \State $\text{duplicate} \leftarrow \textbf{true}$
+            \State \textbf{break}
+        \EndIf
+    \EndFor
+    \If{\textbf{not} duplicate}
+        \State Append $s_i$ to retained
+    \EndIf
+\EndFor
+\State $\text{ranked} \leftarrow \text{ImportanceRank}(\text{retained},\ q)$
+\State $T_{selected} \leftarrow \text{RedundancyAwareSelect}(\text{ranked},\ r)$
+\If{$\text{use\_bart}$}
+    \State $T_{compressed} \leftarrow \text{BARTChunkedSummarize}(T_{selected},\ r,\ q)$
+    \Comment{Grammatical prose input}
+\Else
+    \State $T_{compressed} \leftarrow \text{ProtectedWordReduction}(T_{selected},\ r)$
+\EndIf
+\State \Return $T_{compressed}$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Prompt Assembly Module}
+
+Compressed text outputs from all active pipelines, together with the current
+user query, are assembled into a single structured prompt $P$ that is passed
+to the LLM. Protected mathematical and diagram placeholders are restored
+verbatim before final assembly. The assembly module performs cross-modality
+deduplication, trims optional context to fit within the available token budget,
+and prepends any system instruction or task prefix.
+
+The total token budget of the assembled prompt is given by:
+
+\begin{equation}
+T_{total} = T_{system} + T_{context} + T_{query}
+\label{eqn:tokenbudget}
+\end{equation}
+
+where $T_{context}$ is the combined token count of all compressed pipeline
+outputs:
+
+\begin{equation}
+T_{context} = \sum_{i=1}^{N} \text{tokens}(c_i)
+\label{eqn:tcontext}
+\end{equation}
+
+and $N$ is the number of active input modalities in the current session. The
+system enforces $T_{total} \ll W$, where $W$ is the context window size of
+the target LLM, ensuring that the context window is never exhausted across
+extended sessions.
+
+\begin{algorithm}[H]
+\caption{Prompt Assembly}
+\begin{algorithmic}[1]
+\Require Compressed outputs $\{c_1, c_2, \ldots, c_N\}$, current query $q$,
+token budget $B$
+\Ensure Assembled prompt $P$
+\State $\text{context\_block} \leftarrow \text{DeDuplicate}(c_1, c_2, \ldots, c_N)$
+\State $B_{\text{ctx}} \leftarrow B - \text{tokens}(q) - \text{tokens}(\text{system\_prompt})$
+\State $\text{context\_block} \leftarrow \text{TrimToFit}(\text{context\_block},\; B_{\text{ctx}})$
+\State $P \leftarrow \text{system\_prompt} + \text{context\_block} + q$
+\State \Return $P$
+\end{algorithmic}
+\end{algorithm}
+
+\section{LLM Interface Module}
+
+The assembled prompt $P$ is submitted to the LLM through the FastAPI backend.
+The system is intentionally designed to be model-agnostic, meaning the underlying
+LLM can be swapped out without requiring any modifications to the upstream
+modules. The FastAPI layer exposes REST endpoints for single-file and multi-file
+upload, sensitivity sweeps, run history, analytics, and direct LLM forwarding
+(Gemini, OpenAI, and Anthropic Claude).
+
+\section{Tools and Technologies}
+
+Table~\ref{tab:tools} summarizes the tools and technologies used in the
+proposed system.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \renewcommand{\baselinestretch}{1.0}\selectfont
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.04}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{0.21\textwidth}|>{\raggedright\arraybackslash}p{0.28\textwidth}|>{\raggedright\arraybackslash}p{0.43\textwidth}|}
+    \hline
+    \textbf{Component} & \textbf{Tool / Technology} & \textbf{Purpose} \\
+    \hline
+    Programming Language & Python & Core development language for all modules \\
+    \hline
+    PDF Extraction & PyMuPDF (\texttt{fitz}) & Native text, table, and math span extraction \\
+    \hline
+    OCR (Printed) & EasyOCR / PyTesseract & Printed images and scanned PDF pages \\
+    \hline
+    OCR (Handwritten) & TrOCR large model & Handwritten English text recognition \\
+    \hline
+    Math Recognition & Native Span + \texttt{pix2tex} & Direct PDF math spans; neural ViT OCR for 2D/image math \\
+    \hline
+    Object Detection & YOLOv8 (Ultralytics) & Planned object detection hints for visual scenes \\
+    \hline
+    Image Captioning & Qwen2-VL / Florence-2-base & Structured natural language visual descriptions \\
+    \hline
+    Quantization & BitsAndBytes & 4-bit quantization option for VLM inference \\
+    \hline
+    Word Reduction & Protected Vocab / NLTK & Filler removal preserving negations and modifiers \\
+    \hline
+    Deduplication & scikit-learn & Contradiction-aware TF-IDF cosine ($\theta = 0.86$) \\
+    \hline
+    Summarization & BART (Transformers) & Optional chunked abstractive refinement + validation \\
+    \hline
+    Token Counting & \texttt{tiktoken} & Token counts before/after compression (\texttt{cl100k\_base}) \\
+    \hline
+    Quality Evaluation & BERTScore + ROUGE-1/2/L & Semantic (\path{bart-large-mnli}) and lexical scoring \\
+    \hline
+    Persistence & SQLite & Run history, analytics, and OCR/math cache \\
+    \hline
+    Backend Framework & FastAPI & REST API for upload, optimization, and LLM forwarding \\
+    \hline
+    Frontend & React & Web-based multimodal optimization and analytics UI \\
+    \hline
+    \end{tabular}
+    \caption{Tools and Technologies}
+    \label{tab:tools}
+\end{table}
+
+\section{Evaluation Metrics} \label{sec:evaluation}
+
+\subsection{Token Reduction Rate}
+
+The primary metric of the system is the Token Reduction Rate (TRR), which
+measures how much the middleware reduces token consumption compared to
+submitting the raw input directly to the LLM:
+
+\begin{equation}
+\text{TRR} = \frac{T_{raw} - T_{middleware}}{T_{raw}} \times 100\%
+\label{eqn:trr}
+\end{equation}
+
+where $T_{raw}$ is the token count of the raw input as recorded by the Token
+Analyzer before any processing, and $T_{middleware}$ is the token count of
+the assembled prompt as recorded after compression and prompt assembly.
+
+\subsection{Answer Quality: BERTScore}
+
+Reducing tokens is only meaningful if semantic fidelity is preserved. To verify
+this, output quality is evaluated using BERTScore \cite{zhang2020bertscore}.
+Given a candidate text $\hat{y}$ and a reference text $y$, BERTScore computes
+precision and recall over contextual token embeddings:
+
+\begin{equation}
+P_{\text{BERT}} = \frac{1}{|\hat{y}|} \sum_{\hat{y}_j \in \hat{y}}
+\max_{y_i \in y}\ \operatorname{sim}(\mathbf{\hat{y}}_j,\ \mathbf{y}_i)
+\label{eqn:bertp}
+\end{equation}
+
+\begin{equation}
+R_{\text{BERT}} = \frac{1}{|y|} \sum_{y_i \in y} \max_{\hat{y}_j \in \hat{y}}\
+\operatorname{sim}(\mathbf{y}_i,\ \mathbf{\hat{y}}_j)
+\label{eqn:bertr}
+\end{equation}
+
+\begin{equation}
+\text{BERTScore}_{F1} = \frac{2 \cdot P_{\text{BERT}} \cdot R_{\text{BERT}}}
+{P_{\text{BERT}} + R_{\text{BERT}}}
+\label{eqn:bertf1}
+\end{equation}
+
+\subsection{ROUGE Score}
+
+ROUGE (Recall-Oriented Understudy for Gisting Evaluation) \cite{lin2004rouge}
+measures lexical overlap between the candidate text $\hat{y}$ and the reference
+text $y$. Specifically, Equation~\ref{eqn:rouge} defines \textbf{ROUGE-$n$
+Recall} ($R_n$), where $n=1$ and $n=2$ correspond to unigram and bigram overlap
+respectively:
+
+\begin{equation}
+R_n = \text{ROUGE-}n_{\text{Recall}} = \frac{\displaystyle\sum_{s \in y}\ \sum_{\text{gram}_n \in s}
+\text{Count}_{match}(\text{gram}_n)}{\displaystyle\sum_{s \in y}\
+\sum_{\text{gram}_n \in s} \text{Count}(\text{gram}_n)}
+\label{eqn:rouge}
+\end{equation}
+
+Because compression substantially shortens candidate outputs, precision $P_n$
+(computed with the candidate $n$-gram count in the denominator) and recall
+$R_n$ must be balanced. The implemented TokenFlow evaluation service therefore
+reports \textbf{ROUGE-1 F1}, \textbf{ROUGE-2 F1}, and \textbf{ROUGE-L F1},
+where ROUGE-L measures the Longest Common Subsequence (LCS) between $\hat{y}$
+and $y$:
+
+\begin{equation}
+\text{ROUGE-}n_{F1} = \frac{2 \cdot P_n \cdot R_n}{P_n + R_n}, \qquad
+\text{ROUGE-L}_{F1} = \frac{2 \cdot P_{LCS} \cdot R_{LCS}}{P_{LCS} + R_{LCS}}
+\label{eqn:rouge_f1}
+\end{equation}
+
+where $P_{LCS} = \dfrac{\text{LCS}(\hat{y}, y)}{|\hat{y}|}$ and
+$R_{LCS} = \dfrac{\text{LCS}(\hat{y}, y)}{|y|}$. ROUGE is used alongside
+BERTScore to provide both a lexical and a semantic perspective on preservation
+quality.
+
+\subsection{Response Latency}
+
+End-to-end latency $L$ is profiled across five stages to isolate bottlenecks:
+
+\begin{equation}
+L = L_{preprocessing} + L_{compression} + L_{assembly} + L_{evaluation} + L_{inference}
+\label{eqn:latency}
+\end{equation}
+
+covering file/OCR extraction, compression (including optional BART), prompt
+assembly, optional quality scoring, and external LLM inference respectively.
+
+\subsection{Compression Ratio Sensitivity Analysis}
+
+To characterize the tradeoff between compression aggressiveness and quality,
+the system sweeps target compression ratios ($30\%$--$70\%$ or $20\%$--$80\%$
+via \texttt{/sensitivity}) alongside BART summary length budgets, recording
+TRR, ROUGE-1/2/L F1, BERTScore$_{F1}$, and latency at each operating point.
+
+\chapter{RESULTS}
+
+\section{Implementation Status}
+
+The TokenFlow middleware has been implemented and verified end-to-end across
+document extraction, multimodal recognition, extractive and abstractive
+compression, live quality evaluation, persistent storage, and model-agnostic
+LLM forwarding. The following components are complete and operational:
+
+\begin{itemize}
+    \item \textbf{Text and DOCX Pipelines}: direct Unicode-safe normalization
+    of \texttt{.txt} files and standard-library XML parsing of \texttt{.docx}
+    files that preserves paragraph order and extracts embedded tables as
+    Markdown.
+    \item \textbf{PDF Pipeline}: page-by-page extraction via PyMuPDF
+    (\texttt{fitz}) with automatic Markdown table extraction
+    (\texttt{page.find\_tables()}), bare page-number stripping, and per-page
+    EasyOCR fallback on scanned pages so hybrid typed/scanned documents do not
+    force OCR across every page.
+    \item \textbf{Image Pipeline}: a lightweight heuristic classifier evaluates
+    ink ratio, edge density, local variance, RGB chroma, and light-background
+    ratio to route \texttt{.png}, \texttt{.jpg}, \texttt{.jpeg}, \texttt{.tif},
+    and \texttt{.tiff} uploads:
+    \begin{itemize}
+        \item Printed and scanned text is recognized using GPU/CPU batched
+        EasyOCR \cite{jaidedai2020easyocr} with lazy preprocessing and an OCR
+        reliability filter (character count, alphanumeric ratio, and
+        repeated-character checks).
+        \item Handwritten English text is recognized using TrOCR
+        (\path{microsoft/trocr-large-handwritten}, safetensors-first loading
+        with automatic fallback to EasyOCR and captioning if unreliable)
+        \cite{li2023trocr}.
+        \item Photographs and non-text scenes are described using lazy-loaded
+        \path{microsoft/Florence-2-base} \cite{xiao2024florence2} in its
+        \texttt{<MORE\_DETAILED\_CAPTION>} mode; the engineering rationale for
+        this substitution over YOLOv8 + Qwen2-VL is discussed in
+        Section~\ref{sec:actualcompression}.
+    \end{itemize}
+    \item \textbf{Mathematical Expression Recognition and Protection}: simple
+    single-line typed PDF equations are formatted directly from native PDF
+    spans, while complex 2D PDF equations and standalone math images are
+    converted to LaTeX via lazy-loaded \texttt{pix2tex}
+    \cite{blecher2022pix2tex} (full-image first with OpenCV connected-component
+    region detection fallback). Detected equations and diagram blocks are
+    replaced with placeholders prior to compression and restored verbatim
+    before prompt assembly.
+    \item \textbf{Extractive Compression and Optional BART Abstractive
+    Refinement}: the custom compression module combines Unicode normalization,
+    phrase compaction, contradiction-aware TF-IDF deduplication ($\theta =
+    0.86$), query- and importance-weighted sentence selection, and
+    negation-safe protected-vocabulary word reduction (with a grammar-preserving
+    light mode at $\le 25\%$ target reduction). Optional lazy-loaded BART
+    abstractive summarization (\path{sshleifer/distilbart-cnn-12-6} by default,
+    configurable via \texttt{BART\_MODEL} to checkpoints such as
+    \path{facebook/bart-large-cnn}) operates on grammatical prose with
+    sentence/paragraph-aware chunking and post-generation factual validation
+    (checking protected placeholders, numbers, and negation polarity).
+    \item \textbf{Live Evaluation, Factual Consistency, Latency Profiling, and
+    Sensitivity Analysis}: the evaluation service computes live
+    \textbf{BERTScore F1} using a cached thread-safe \texttt{BERTScorer} backed
+    by \path{facebook/bart-large-mnli} alongside pure-Python \textbf{ROUGE-1},
+    \textbf{ROUGE-2}, and \textbf{ROUGE-L F1}. Every run records live factual
+    consistency metrics (numbers preserved, hallucinated numbers, source vs.\
+    optimized negation counts, and protected-block integrity) as well as
+    per-stage latency profiling (\texttt{extraction}, \texttt{compression},
+    \texttt{assembly}, \texttt{evaluation}, \texttt{llm\_inference}, and
+    \texttt{total}). A dedicated \texttt{POST /api/v1/sensitivity} endpoint
+    sweeps compression targets to characterize the TRR--quality tradeoff.
+    \item \textbf{Persistent SQLite Storage and Caching}: optimization runs,
+    metrics, and aggregate analytics are persisted in SQLite
+    (\texttt{backend/data/tokenflow.db}), while expensive PDF OCR and equation
+    extractions are cached persistently in \texttt{extraction\_cache.db}.
+    \item \textbf{Backend, LLM Forwarding, and Frontend}: a FastAPI backend
+    exposes \texttt{/api/v1/optimize}, \texttt{/api/v1/optimize/multi}
+    (multi-file fusion up to 10 files / 25\,MB), \texttt{/api/v1/sensitivity},
+    \texttt{/api/v1/history}, \texttt{/api/v1/analytics},
+    \texttt{/api/v1/llm/providers}, \texttt{/api/v1/llm/query}, and
+    \texttt{/api/v1/llm/compare} supporting Gemini, OpenAI, and Anthropic
+    Claude. A React web UI provides drag-and-drop multimodal upload, target
+    slider, optional BART and BERTScore toggles, sensitivity modal, history and
+    analytics drawer, and direct LLM forwarding.
+    \item \textbf{Automated Test Suite}: \textbf{125 passing automated tests}
+    across \textbf{16 backend test modules} cover token budgeting, preprocessing
+    safety, contradiction-aware deduplication, math protection, BART chunking
+    and factual validation, multimodal extraction, evaluation metrics, and API
+    contracts.
+\end{itemize}
+
+\section{Deviation from Proposed Methodology}
+\label{sec:actualcompression}
+
+Several practical refinements were introduced relative to the initial proposal
+in Chapter 5 to maximize factual safety, responsiveness, and hardware
+compatibility on a 6\,GB consumer GPU.
+
+The first refinement concerns the Text Compression Module. Naive NLTK stopword
+removal was found to drop meaning-critical tokens, particularly negations and
+obligation modifiers. For example, blindly stripping stopwords from the
+sentence \textit{``The system should not remove this''} can yield
+\textit{``system remove,''} reversing the requirement. TokenFlow therefore
+replaces broad stopword deletion with a narrow safe-stopword set paired with an
+explicit protected vocabulary of negations (\textit{not}, \textit{never},
+\textit{without}, \textit{cannot}), requirement modifiers (\textit{must},
+\textit{required}, \textit{should}), and logical connectives, combined with
+grammatically safe phrase compaction (for example, \textit{``in order to''} to
+\textit{``to''} and \textit{``due to the fact that''} to \textit{``because''}).
+Sentence deduplication uses TF-IDF cosine similarity
+(Equation~\ref{eqn:tfidf_cosine}) with $\theta = 0.86$ and adds a
+contradiction-awareness check so sentences with conflicting numeric values or
+polarities are never merged. Remaining sentences are ranked by a composite
+importance score (term frequency, numeric content, named entities, protected
+words, query relevance, and a length penalty) and chosen via redundancy-aware
+selection. Finally, whereas Chapter 5 originally applied BART unconditionally,
+the implemented system keeps fast extractive compression as the default path and
+makes BART abstractive refinement opt-in (\texttt{use\_abstractive=true}),
+feeding clean grammatical prose (prior to word reduction) into sentence- and
+paragraph-aware chunks guarded by automated factual validation.
+
+The second refinement concerns visual captioning. The original design proposed
+YOLOv8 object detection paired with 4-bit quantized Qwen2-VL
+\cite{wang2024qwen2vl}. During implementation, this pairing was replaced with
+\path{microsoft/Florence-2-base} \cite{xiao2024florence2} run in its
+\texttt{<MORE\_DETAILED\_CAPTION>} mode with images pre-resized to $\le
+768$\,px. Florence-2-base runs reliably in $\sim 1.5$\,s warm on a 6\,GB RTX
+3060 Laptop GPU without BitsAndBytes 4-bit quantization overhead, providing a
+practical, self-contained image description path while preserving the modular
+interface should YOLOv8 + Qwen2-VL be added as an optional high-detail backend.
+
+\section{System Walkthrough}
+
+Through the React web interface, users can drag and drop one or more files
+(\texttt{.txt}, \texttt{.docx}, \texttt{.pdf}, \texttt{.png}, \texttt{.jpg},
+\texttt{.jpeg}, \texttt{.tif}, \texttt{.tiff}; up to 10\,MB per file and up to
+10 files / 25\,MB in multimodal fusion mode). Users may enter an optional task
+or section-scoped query (e.g., ``only introduction''), adjust the compression
+target slider between 10\% and 90\% (default 45\%), and toggle live BERTScore
+evaluation, optional BART abstractive refinement, or fast mode (skipping neural
+math OCR).
+
+On submission to \texttt{/api/v1/optimize} (or \texttt{/api/v1/optimize/multi}),
+each file is extracted through its modality pipeline while equations and
+structured blocks are masked with placeholders. The unified text is compressed,
+protected blocks are restored verbatim, and token counts are measured using
+\texttt{tiktoken} (\texttt{cl100k\_base}). The UI displays the resulting TRR,
+original and optimized token counts, preserved equation/table badges, per-stage
+token breakdown, stage-by-stage latency, BERTScore F1 and ROUGE-1/2/L F1
+scores, factual consistency checks, and a dedicated Sensitivity Analysis view.
+Users can reload past runs from the SQLite History and Analytics drawer or
+forward the optimized prompt directly to Gemini, OpenAI, or Claude.
+
+\begin{figure}[H]
+    \centering
+    \IfFileExists{ui_upload.png}{%
+        \includegraphics[width=0.92\linewidth]{ui_upload.png}%
+    }{%
+        \fbox{\parbox{0.88\linewidth}{\centering\vspace{1.2cm}\textit{[Insert Screenshot: TokenFlow Multimodal Upload and Configuration Screen (\texttt{ui\_upload.png})]}\vspace{1.2cm}}}%
+    }
+    \caption{TokenFlow Web Interface: Multimodal File Upload, Query, and Compression Controls}
+    \label{fig:ui_upload}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \IfFileExists{ui_results.png}{%
+        \includegraphics[width=0.92\linewidth]{ui_results.png}%
+    }{%
+        \fbox{\parbox{0.88\linewidth}{\centering\vspace{1.2cm}\textit{[Insert Screenshot: Optimization Result Screen Showing TRR, BERTScore F1, ROUGE-1/2/L F1, Stage Tokens, and Preserved Equations (\texttt{ui\_results.png})]}\vspace{1.2cm}}}%
+    }
+    \caption{TokenFlow Optimization Results: Token Savings, Quality Metrics, Stage Breakdown, and Preserved Equations}
+    \label{fig:ui_results}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \IfFileExists{ui_sensitivity.png}{%
+        \includegraphics[width=0.92\linewidth]{ui_sensitivity.png}%
+    }{%
+        \fbox{\parbox{0.88\linewidth}{\centering\vspace{1.2cm}\textit{[Insert Screenshot: Compression Ratio Sensitivity Analysis View (\texttt{ui\_sensitivity.png})]}\vspace{1.2cm}}}%
+    }
+    \caption{TokenFlow Sensitivity Analysis View: TRR vs.\ Quality Tradeoff Across Compression Targets}
+    \label{fig:ui_sensitivity}
+\end{figure}
+
+\section{Worked Example and Multimodal Evaluation}
+
+\subsection{Full-Document Worked Example}
+
+To evaluate the complete document pipeline end-to-end, the 41-page TokenFlow
+project report PDF (containing 17 numbered display equations) was
+processed with no additional query at the default 45\% compression target and
+live quality evaluation enabled. Table~\ref{tab:workedexample} reports the
+token count recorded after each pipeline stage alongside the resulting quality,
+factual consistency, and latency metrics.
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\baselinestretch}{1.05}\selectfont
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|l|r|}
+    \hline
+    \textbf{Pipeline Stage / Metric} & \textbf{Measured Value} \\
+    \hline
+    Raw input tokens (\texttt{cl100k\_base}) & 11{,}605 \\
+    \hline
+    After Unicode and whitespace normalization & 11{,}579 \\
+    \hline
+    After phrase compaction & 11{,}576 \\
+    \hline
+    After contradiction-aware TF-IDF deduplication ($\theta = 0.86$) & 11{,}066 \\
+    \hline
+    After importance-weighted semantic selection & 6{,}701 \\
+    \hline
+    After negation-safe word reduction (final prompt) & 6{,}368 \\
+    \hline
+    \textbf{Token Reduction Rate (TRR)} & \textbf{45.13\%} \\
+    \hline
+    Equations preserved & \textbf{17 / 17} (100\%) \\
+    \hline
+    BERTScore F1 (\path{facebook/bart-large-mnli}) & 0.5792 \\
+    \hline
+    ROUGE-1 F1 / ROUGE-2 F1 / ROUGE-L F1 & 0.7030 / 0.6342 / 0.5065 \\
+    \hline
+    Factual consistency (numbers preserved / hallucinated) & 80 / 108 (74.1\%) / 0 \\
+    \hline
+    Protected blocks intact & Yes (1{,}809 protected tokens) \\
+    \hline
+    \end{tabular}
+    \caption{Worked example: per-stage token counts and quality metrics on the 41-page report PDF (45\% target)}
+    \label{tab:workedexample}
+\end{table}
+
+Using Equation~\ref{eqn:trr}, the measured Token Reduction Rate for the default
+45\% extractive run was:
+
+\begin{equation}
+\text{TRR} = \frac{11{,}605 - 6{,}368}{11{,}605} \times 100\% = 45.13\%
+\end{equation}
+
+The optimizer met its requested content budget (6{,}368 tokens vs.\ 6{,}383
+target) while preserving all \textbf{17/17} mathematical equations verbatim and
+introducing \textbf{zero} hallucinated numbers. Importance-weighted sentence
+selection accounted for the largest token reduction (11{,}066 down to 6{,}701
+tokens), followed by contradiction-aware deduplication (510 tokens removed) and
+negation-safe word reduction (333 tokens removed). In terms of latency,
+compression took \textbf{385.2\,ms} and prompt assembly took \textbf{57.2\,ms}.
+Cold extraction across all 41 pages with \texttt{pix2tex} equation OCR took
+38{,}165.3\,ms, whereas warm cached runs via \texttt{extraction\_cache.db}
+completed PDF extraction in \textbf{1{,}855.9\,ms} (total latency
+\textbf{3{,}159.6\,ms} with ROUGE evaluation, or $\sim 7.3$\,s warm evaluation
+when BERTScore is enabled). When optional BART abstractive refinement was
+enabled on the same report PDF, total token count was further compressed to
+3{,}119--4{,}369 tokens (\textbf{61.80\%--72.13\%} TRR), demonstrating higher
+compression at the cost of additional neural summarization latency ($\sim
+38$\,s on long multi-chunk documents).
+
+\subsection{Compression Ratio Sensitivity Analysis}
+
+Table~\ref{tab:sensitivity} presents the compression-ratio sensitivity sweep on
+the same 11{,}605-token report PDF (with all 17/17 equations preserved) across
+target reduction settings from 30\% to 70\%.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{|c|r|r|c|c|c|c|r|}
+    \hline
+    \textbf{Target} & \textbf{Opt.\ Tokens} & \textbf{TRR (\%)} & \textbf{BERTScore F1} & \textbf{ROUGE-1} & \textbf{ROUGE-2} & \textbf{ROUGE-L} & \textbf{Comp.\ (ms)} \\
+    \hline
+    30\% & 8{,}113 & 30.09 & 0.5743 & 0.8388 & 0.7583 & 0.6465 & 350.3 \\
+    \hline
+    40\% & 6{,}949 & 40.12 & 0.5777 & 0.7523 & 0.6778 & 0.5565 & 308.8 \\
+    \hline
+    50\% & 5{,}789 & 50.12 & 0.5769 & 0.6504 & 0.5860 & 0.4130 & 285.8 \\
+    \hline
+    60\% & 4{,}625 & 60.15 & 0.5756 & 0.5303 & 0.4798 & 0.3215 & 260.9 \\
+    \hline
+    70\% & 3{,}464 & 70.15 & 0.5694 & 0.3802 & 0.3516 & 0.2487 & 241.3 \\
+    \hline
+    \end{tabular}%
+    }
+    \caption{Compression ratio sensitivity analysis on the 41-page report PDF (11{,}605 raw tokens, 17/17 equations preserved)}
+    \label{tab:sensitivity}
+\end{table}
+
+Across the entire 30\%--70\% sweep, actual TRR tracks the requested target
+within 0.15 percentage points and compression executes in 241--350\,ms. Lexical
+overlap (ROUGE-1 F1) decreases smoothly from 0.8388 at 30\% to 0.3802 at 70\%
+as fewer source sentences fit the budget, while semantic similarity
+(BERTScore F1) remains notably stable (0.5743--0.5777 up to 60\% before
+dipping slightly to 0.5694 at 70\%). This indicates that the 40\%--50\% range
+offers a strong balance between token savings and both lexical and semantic
+retention, validating the 45\% default setting.
+
+\subsection{Multimodal Evaluation Across All Input Types}
+
+To validate performance beyond a single PDF, TokenFlow was evaluated across all
+seven supported input modalities at the default 45\% compression target with
+live BERTScore F1 and ROUGE-1/2/L F1 enabled. Table~\ref{tab:multimodal}
+summarizes the measured results.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \renewcommand{\baselinestretch}{1.05}\selectfont
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{3.2cm}|r|r|r|r|r|r|}
+    \hline
+    \textbf{Modality} & \textbf{Extractor} & \textbf{Raw} & \textbf{Opt.} & \textbf{TRR (\%)} & \textbf{BERT F1} & \textbf{R-1 F1} & \textbf{R-L F1} \\
+    \hline
+    Plain Text (\texttt{.txt}) & Direct Normalize & 191 & 99 & 48.17 & 0.8165 & 0.6912 & 0.6912 \\
+    \hline
+    Digital PDF (\texttt{.pdf}, 41 pp.) & PyMuPDF + Span / \texttt{pix2tex} & 11{,}605 & 6{,}368 & 45.13 & 0.5792 & 0.7030 & 0.5065 \\
+    \hline
+    Scanned PDF (\texttt{.pdf}, OCR) & PyMuPDF + EasyOCR & 138 & 68 & 50.72 & 0.7971 & 0.5738 & 0.5738 \\
+    \hline
+    Printed Image (\texttt{.jpg}) & EasyOCR + Florence-2 & 111 & 56 & 49.55 & 0.7894 & 0.7077 & 0.7077 \\
+    \hline
+    Handwritten Image (\texttt{.png}) & TrOCR-Large & 75 & 38 & 49.33 & 0.7995 & 0.6588 & 0.6588 \\
+    \hline
+    Math Image (\texttt{.png}) & \texttt{pix2tex} (Protected) & 47 & 46 & 2.13 & 1.0000 & 1.0000 & 1.0000 \\
+    \hline
+    Photograph (\texttt{.jpg}) & Florence-2-base & 72 & 38 & 47.22 & 0.8374 & 0.6800 & 0.6800 \\
+    \hline
+    \end{tabular}%
+    }
+    \caption{End-to-end multimodal evaluation at the default 45\% compression target (BERT F1 = BERTScore F1; R-1/R-L = ROUGE-1/ROUGE-L F1)}
+    \label{tab:multimodal}
+\end{table}
+
+Across all text-bearing and captioned modalities (plain text, digital PDF,
+scanned PDF, printed image, handwritten image, and photograph), TokenFlow
+consistently achieved \textbf{45.13\%--50.72\%} TRR with strong semantic
+fidelity (BERTScore F1 between 0.5792 on the 41-page PDF and 0.8374 on the
+photograph caption). On the standalone math image, TRR was intentionally
+minimal (2.13\%) with 1.0000 BERTScore and ROUGE F1 because the extracted
+LaTeX formula was protected verbatim by the placeholder mechanism, confirming
+that TokenFlow prioritizes formula accuracy over unsafe compression.
+
+\section{Observed Limitations}
+
+Testing of the complete system highlighted several practical tradeoffs:
+
+\begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Extractive fluency vs.\ BART latency.} At high compression
+    targets ($\ge 60\%$), the fast extractive mode can produce terse prose when
+    articles and filler adverbs are dropped. Optional BART refinement improves
+    fluency and raises TRR (61.8\%--72.1\%), but adds neural inference latency
+    ($\sim 38$\,s on 40-page multi-chunk documents) on a 6\,GB consumer GPU.
+    \item \textbf{Heuristic classification and math detection.} Lightweight
+    image heuristics route standard documents, handwriting, and photos quickly,
+    but stylized script fonts can occasionally route to EasyOCR before TrOCR,
+    and connected-component math detection works best on computer-typeset
+    equations rather than noisy handwritten formulas.
+    \item \textbf{Visual captioning granularity.} Florence-2-base provides
+    low-latency scene descriptions without explicit bounding-box inventories,
+    so fine spatial relationships in cluttered diagrams are summarized more
+    coarsely than with YOLOv8 + Qwen2-VL.
+    \item \textbf{Cold-start loading latency.} Lazy loading keeps startup fast
+    and \texttt{extraction\_cache.db} accelerates repeat files, but first-time
+    loading of \texttt{pix2tex}, Florence-2, TrOCR, or \texttt{BERTScorer}
+    incurs several seconds of initialization overhead.
+    \item \textbf{Evaluation scope.} Live BERTScore, ROUGE-1/2/L, and factual
+    consistency checks cover all seven modalities against extracted source text
+    rather than large-scale human-annotated downstream QA benchmarks across
+    multiple commercial LLMs.
+\end{itemize}
+
+\section{Future Work}
+\label{sec:futurework}
+
+With all core middleware modules, evaluation metrics, persistence, and
+automated tests complete, future enhancements focus on optional accuracy and
+ecosystem extensions:
+
+\begin{itemize}\setlength{\itemsep}{2pt}
+    \item Add YOLOv8 + 4-bit Qwen2-VL as an optional high-detail visual
+    description backend for deployments with larger GPU VRAM budgets.
+    \item Replace heuristic OpenCV math-region detection with a lightweight
+    trained equation detector to improve recognition on handwritten math.
+    \item Expand evaluation to large external downstream QA benchmarks across
+    GPT-4o, Gemini, and Claude alongside BERTScore and ROUGE.
+    \item Extend input extractors to additional office formats (\texttt{.pptx},
+    \texttt{.xlsx}) and add automated end-to-end browser tests for the React UI.
+\end{itemize}
+
+\chapter{CONCLUSION}
+
+This project report presented the design, implementation, and evaluation of
+\textbf{TokenFlow}, a multimodal token optimization middleware for Large
+Language Models. TokenFlow unifies heterogeneous inputs---plain text, Word
+documents, digital and scanned PDFs, printed and handwritten images,
+mathematical expressions, and photographs---into a shared text representation
+optimized prior to LLM inference.
+
+All core components are implemented and integrated within a FastAPI backend and
+React web interface. PDF extraction combines PyMuPDF native text, Markdown
+tables, single-line math span parsing, and per-page EasyOCR fallback, while
+visual inputs route through EasyOCR, TrOCR, \texttt{pix2tex}, and
+\path{microsoft/Florence-2-base}. The unified compression engine pairs Unicode
+normalization, phrase compaction, contradiction-aware TF-IDF deduplication
+($\theta = 0.86$), importance-weighted selection, and negation-safe word
+reduction with optional BART abstractive refinement featuring chunking and
+factual validation. Live BERTScore F1 (\path{facebook/bart-large-mnli}),
+pure-Python ROUGE-1/2/L F1, factual consistency checks, per-stage latency
+profiling, sensitivity analysis, SQLite persistence and caching, model-agnostic
+LLM forwarding, and 125 passing automated tests across 16 backend modules
+verify system reliability.
+
+Empirical results validate TokenFlow's core objective. On the 41-page project
+report PDF at the default 45\% target, TokenFlow reduced token usage from
+11{,}605 to 6{,}368 tokens (\textbf{45.13\%} TRR) in 385.2\,ms of compression
+time while preserving all \textbf{17/17} mathematical equations verbatim with
+zero hallucinated numbers, and reached up to \textbf{72.13\%} TRR with optional
+BART refinement. Across a 30\%--70\% sensitivity sweep, TRR tracked targets
+within 0.15 percentage points with stable BERTScore F1, and seven-modality
+testing confirmed 45\%--51\% savings across text, PDF, OCR, handwriting, and
+photographs alongside 100\% preservation on equation images. Future work will
+explore optional YOLOv8 + Qwen2-VL captioning, trained math detection,
+additional office formats, and large-scale multi-LLM QA benchmarking.
+
+\newpage
+\renewcommand{\bibname}{REFERENCES}
+\addcontentsline{toc}{chapter}{REFERENCES}
+\bibliographystyle{IEEEtran}
+\bibliography{ref}
+
+\end{document}

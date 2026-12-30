@@ -21,7 +21,6 @@ import {
   Sparkles,
   ExternalLink,
   Layers,
-  Scale,
   X,
 } from "lucide-react";
 import {
@@ -34,7 +33,6 @@ import {
   getAnalytics,
   getLLMProviders,
   queryLLM,
-  compareLLM,
 } from "./services/api";
 
 const ALLOWED_EXTS = ["txt", "docx", "pdf", "png", "jpg", "jpeg", "tif", "tiff"];
@@ -85,12 +83,6 @@ function formatScore(val) {
   return val == null ? "–" : Number(val).toFixed(4);
 }
 
-function formatUsd(val) {
-  if (val <= 0) return "$0.00";
-  if (val < 0.01) return `<$0.01`;
-  return `$${val.toFixed(2)}`;
-}
-
 function App() {
   const [files, setFiles] = useState([]);
   const [promptView, setPromptView] = useState("optimized");
@@ -98,9 +90,7 @@ function App() {
   const [targetReduction, setTargetReduction] = useState(0.45);
   const [evaluateQuality, setEvaluateQuality] = useState(false);
   const [useAbstractive, setUseAbstractive] = useState(false);
-  const [maxTokens, setMaxTokens] = useState("");
-  const [reservedTokens, setReservedTokens] = useState("");
-  const [tokenizerName, setTokenizerName] = useState("cl100k_base");
+  const [skipMathOcr, setSkipMathOcr] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -127,13 +117,6 @@ function App() {
   const [llmLoading, setLlmLoading] = useState(false);
   const [llmError, setLlmError] = useState("");
   const [llmResponse, setLlmResponse] = useState(null);
-
-  // Raw vs. Optimized A/B Comparison
-  const [compareQuery, setCompareQuery] = useState("");
-  const [compareLoading, setCompareLoading] = useState(false);
-  const [compareError, setCompareError] = useState("");
-  const [compareResult, setCompareResult] = useState(null);
-  const [compareBertscore, setCompareBertscore] = useState(true);
 
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef(null);
@@ -187,8 +170,6 @@ function App() {
     setLlmResponse(null);
     setLlmError("");
     setWebChatNotice("");
-    setCompareResult(null);
-    setCompareError("");
   };
 
   const removeFile = (index) => {
@@ -197,30 +178,9 @@ function App() {
 
   const run = async () => {
     if (files.length === 0) return;
-    const trimmedMax = maxTokens.trim();
-    const trimmedReserved = reservedTokens.trim();
-    let parsedMax = null;
-    let parsedReserved = 0;
-
-    if (trimmedMax !== "") {
-      if (!/^\d+$/.test(trimmedMax) || Number(trimmedMax) < 1) {
-        setError("Max tokens must be a positive integer.");
-        return;
-      }
-      parsedMax = Number(trimmedMax);
-    }
-    if (trimmedReserved !== "") {
-      if (!/^\d+$/.test(trimmedReserved) || Number(trimmedReserved) < 0) {
-        setError("Reserved system tokens must be a non-negative integer.");
-        return;
-      }
-      parsedReserved = Number(trimmedReserved);
-    }
 
     const budgetOptions = {
-      maxTokens: parsedMax,
-      reservedTokens: parsedReserved > 0 ? parsedReserved : undefined,
-      tokenizerName: tokenizerName && tokenizerName !== "cl100k_base" ? tokenizerName : undefined,
+      skipMathOcr: skipMathOcr || undefined,
     };
 
     setLoading(true);
@@ -231,8 +191,6 @@ function App() {
     setLlmResponse(null);
     setLlmError("");
     setWebChatNotice("");
-    setCompareResult(null);
-    setCompareError("");
     try {
       const data =
         files.length === 1
@@ -253,7 +211,6 @@ function App() {
               budgetOptions
             );
       setResult(data);
-      setCompareQuery(query);
       refreshHistory();
     } catch (e) {
       setError(e.message);
@@ -335,40 +292,6 @@ function App() {
     }
   };
 
-  const runComparison = async () => {
-    if (!result) return;
-    setCompareLoading(true);
-    setCompareError("");
-    try {
-      const data = await compareLLM({
-        original_text: result.original_text || result.optimized_text,
-        optimized_text: result.optimized_text,
-        query: compareQuery || query,
-        provider: selectedProvider,
-        api_key: llmApiKey.trim() || undefined,
-        include_bertscore: compareBertscore,
-      });
-      setCompareResult(data);
-    } catch (e) {
-      setCompareError(e.message);
-    } finally {
-      setCompareLoading(false);
-    }
-  };
-
-  const exportComparisonJson = () => {
-    if (!compareResult || !result) return;
-    const blob = new Blob([JSON.stringify(compareResult, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${result.filename}.ab-comparison.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const refreshHistory = async () => {
     try {
       const [h, a] = await Promise.all([getHistory(), getAnalytics()]);
@@ -401,8 +324,6 @@ function App() {
       setPromptView("optimized");
       setLlmResponse(item.llm_response || null);
       setLlmError("");
-      setCompareResult(null);
-      setCompareError("");
       setSensitivity(null);
       setSensitivityError("");
       setShowHistory(false);
@@ -628,45 +549,6 @@ function App() {
               </label>
             </div>
 
-            <div className="budget-controls">
-              <label>
-                <span>Max tokens (optional)</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={maxTokens}
-                  onChange={(e) => setMaxTokens(e.target.value)}
-                  placeholder="No hard limit"
-                />
-                <small>Caps the complete prompt (context, query, wrappers, and reserved tokens).</small>
-              </label>
-              <label>
-                <span>Reserved system tokens (optional)</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={reservedTokens}
-                  onChange={(e) => setReservedTokens(e.target.value)}
-                  placeholder="0"
-                />
-                <small>Extra headroom reserved for your downstream system prompt.</small>
-              </label>
-              <label>
-                <span>Tokenizer</span>
-                <select
-                  value={tokenizerName}
-                  onChange={(e) => setTokenizerName(e.target.value)}
-                >
-                  <option value="cl100k_base">cl100k_base (default)</option>
-                  <option value="o200k_base">o200k_base (GPT-4o)</option>
-                  <option value="p50k_base">p50k_base</option>
-                </select>
-                <small>Encoding used for budgeting and final verification.</small>
-              </label>
-            </div>
-
             <div className="options-row">
               <label className="checkbox-row">
                 <input
@@ -674,7 +556,7 @@ function App() {
                   checked={evaluateQuality}
                   onChange={(e) => setEvaluateQuality(e.target.checked)}
                 />
-                <span>Evaluate quality (BERTScore + ROUGE)</span>
+                <span>Evaluate quality (include BERTScore)</span>
               </label>
 
               <label className="checkbox-row">
@@ -686,6 +568,15 @@ function App() {
                 <span>
                   <Sparkles size={13} /> Abstractive refinement (BART)
                 </span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={skipMathOcr}
+                  onChange={(e) => setSkipMathOcr(e.target.checked)}
+                />
+                <span>Fast mode (skip neural math OCR)</span>
               </label>
             </div>
 
@@ -836,8 +727,6 @@ function App() {
                     setLlmResponse(null);
                     setLlmError("");
                     setWebChatNotice("");
-                    setCompareResult(null);
-                    setCompareError("");
                   }}
                 >
                   <RotateCcw size={14} /> New
@@ -1001,54 +890,6 @@ function App() {
                     </div>
                   ))}
                 </div>
-                {(() => {
-                  const saved = Math.max(
-                    0,
-                    result.metrics.original_tokens - result.metrics.optimized_tokens
-                  );
-                  if (saved <= 0) return null;
-                  const per1k = (saved * 1000) / 1_000_000;
-                  return (
-                    <div className="pipeline-sub">
-                      <div className="pipeline-sub-title">Est. savings / 1k calls</div>
-                      <div className="stage">
-                        <span>GPT-4o ($2.50/1M)</span>
-                        <b>{formatUsd(per1k * 2.5)}</b>
-                      </div>
-                      <div className="stage">
-                        <span>Claude ($3.00/1M)</span>
-                        <b>{formatUsd(per1k * 3.0)}</b>
-                      </div>
-                      <div className="stage">
-                        <span>Gemini Flash ($0.15/1M)</span>
-                        <b>{formatUsd(per1k * 0.15)}</b>
-                      </div>
-                    </div>
-                  );
-                })()}
-                {result.metrics?.latency_ms && (
-                  <div className="pipeline-sub">
-                    <div className="pipeline-sub-title">Stage latency</div>
-                    <div className="stage">
-                      <span>Extraction</span>
-                      <b>{formatLatency(result.metrics.latency_ms.extraction)}</b>
-                    </div>
-                    <div className="stage">
-                      <span>Compression</span>
-                      <b>{formatLatency(result.metrics.latency_ms.compression)}</b>
-                    </div>
-                    <div className="stage">
-                      <span>Assembly</span>
-                      <b>{formatLatency(result.metrics.latency_ms.assembly)}</b>
-                    </div>
-                    {result.metrics.latency_ms.evaluation != null && (
-                      <div className="stage">
-                        <span>Evaluation</span>
-                        <b>{formatLatency(result.metrics.latency_ms.evaluation)}</b>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             </div>
 
@@ -1069,13 +910,6 @@ function App() {
                     onClick={() => setLlmMode("api")}
                   >
                     API Mode
-                  </button>
-                  <button
-                    type="button"
-                    className={llmMode === "compare" ? "active" : ""}
-                    onClick={() => setLlmMode("compare")}
-                  >
-                    Compare A/B
                   </button>
                 </div>
               </div>
@@ -1104,7 +938,7 @@ function App() {
                     </div>
                   )}
                 </div>
-              ) : llmMode === "api" ? (
+              ) : (
                 <>
                   <div className="llm-controls">
                     <select
@@ -1156,153 +990,6 @@ function App() {
                     </>
                   )}
                 </>
-              ) : (
-                <div className="compare-body">
-                  <div className="compare-query-row">
-                    <input
-                      type="text"
-                      placeholder="Question / task for both Raw & Optimized prompts (default: summarize key points)"
-                      value={compareQuery}
-                      onChange={(e) => setCompareQuery(e.target.value)}
-                    />
-                  </div>
-                  <div className="llm-controls compare-controls">
-                    <select
-                      value={selectedProvider}
-                      onChange={(e) => setSelectedProvider(e.target.value)}
-                    >
-                      {(providers.length > 0
-                        ? providers
-                        : [
-                            { id: "gemini", name: "Google Gemini", configured: false },
-                            { id: "openai", name: "OpenAI", configured: false },
-                            { id: "anthropic", name: "Anthropic Claude", configured: false },
-                          ]
-                      ).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                          {p.configured ? " (ready)" : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="password"
-                      placeholder={
-                        activeProvider?.configured
-                          ? "Using API key from .env (optional override)"
-                          : "Enter API key (never stored)"
-                      }
-                      value={llmApiKey}
-                      onChange={(e) => setLlmApiKey(e.target.value)}
-                    />
-                    <button
-                      className="llm-send-btn"
-                      onClick={runComparison}
-                      disabled={compareLoading}
-                    >
-                      <Scale size={13} />
-                      {compareLoading ? "Comparing…" : "Compare A/B"}
-                    </button>
-                  </div>
-                  <label className="checkbox-row compare-opt">
-                    <input
-                      type="checkbox"
-                      checked={compareBertscore}
-                      onChange={(e) => setCompareBertscore(e.target.checked)}
-                    />
-                    <span>Compute Answer BERTScore F1 (semantic equivalence)</span>
-                  </label>
-
-                  {compareError && <div className="error llm-error">{compareError}</div>}
-
-                  {compareResult && (
-                    <div className="compare-results">
-                      <div className="compare-summary-head">
-                        <span className="compare-badge">
-                          {compareResult.provider} · {compareResult.model}
-                        </span>
-                        <button
-                          type="button"
-                          className="csv-export-btn"
-                          onClick={exportComparisonJson}
-                        >
-                          <Download size={12} /> Export JSON
-                        </button>
-                      </div>
-
-                      <div className="compare-metrics">
-                        <div className="metric accent">
-                          <span>Answer BERTScore F1</span>
-                          <strong>{formatScore(compareResult.summary.answer_bertscore_f1)}</strong>
-                        </div>
-                        <div className="metric">
-                          <span>Answer ROUGE-L F1</span>
-                          <strong>{formatScore(compareResult.summary.answer_rougeL_f1)}</strong>
-                          <small>
-                            R-1 {formatScore(compareResult.summary.answer_rouge1_f1)} · R-2{" "}
-                            {formatScore(compareResult.summary.answer_rouge2_f1)}
-                          </small>
-                        </div>
-                        <div className="metric accent">
-                          <span>Actual tokens saved</span>
-                          <strong>{compareResult.summary.tokens_saved.toLocaleString()}</strong>
-                          <small>{compareResult.summary.token_reduction_rate}% fewer input tokens</small>
-                        </div>
-                        <div className="metric">
-                          <span>Latency &amp; est. savings</span>
-                          <strong>
-                            {compareResult.summary.latency_saved_ms >= 0
-                              ? `${formatLatency(compareResult.summary.latency_saved_ms)} faster`
-                              : `${formatLatency(Math.abs(compareResult.summary.latency_saved_ms))} slower`}
-                          </strong>
-                          <small>
-                            {formatUsd(compareResult.summary.estimated_cost_saved_per_1k_usd)} / 1k calls
-                          </small>
-                        </div>
-                      </div>
-
-                      {compareResult.summary.evaluation_error && (
-                        <p className="eval-error">{compareResult.summary.evaluation_error}</p>
-                      )}
-
-                      <div className="compare-grid">
-                        <div className="compare-card">
-                          <div className="compare-card-head">
-                            <b>Raw Prompt Answer</b>
-                            <span>
-                              {compareResult.summary.raw_input_tokens.toLocaleString()} tokens ·{" "}
-                              {formatLatency(compareResult.summary.raw_latency_ms)}
-                            </span>
-                          </div>
-                          {compareResult.raw_response.error ? (
-                            <div className="error llm-error">{compareResult.raw_response.error}</div>
-                          ) : (
-                            <pre className="compare-output">{compareResult.raw_response.content}</pre>
-                          )}
-                        </div>
-                        <div className="compare-card optimized">
-                          <div className="compare-card-head">
-                            <b>Optimized Prompt Answer</b>
-                            <span>
-                              {compareResult.summary.optimized_input_tokens.toLocaleString()} tokens ·{" "}
-                              {formatLatency(compareResult.summary.optimized_latency_ms)} · -
-                              {compareResult.summary.token_reduction_rate}%
-                            </span>
-                          </div>
-                          {compareResult.optimized_response.error ? (
-                            <div className="error llm-error">
-                              {compareResult.optimized_response.error}
-                            </div>
-                          ) : (
-                            <pre className="compare-output">
-                              {compareResult.optimized_response.content}
-                            </pre>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
               )}
             </div>
           </section>

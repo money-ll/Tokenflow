@@ -110,6 +110,7 @@ async def optimize(
     reserved_tokens: int = Form(0),
     system_prompt: str = Form(""),
     tokenizer_name: Optional[str] = Form(None),
+    skip_math_ocr: bool = Form(False),
     llm_provider: Optional[str] = Form(None),
     llm_model: Optional[str] = Form(None),
     llm_api_key: Optional[str] = Form(None),
@@ -132,6 +133,7 @@ async def optimize(
             reserved_tokens=reserved_tokens,
             system_prompt=system_prompt,
             tokenizer_name=tokenizer_name,
+            skip_math_ocr=skip_math_ocr,
         )
 
         if llm_provider and llm_provider.strip():
@@ -179,6 +181,7 @@ async def optimize_multi(
     reserved_tokens: int = Form(0),
     system_prompt: str = Form(""),
     tokenizer_name: Optional[str] = Form(None),
+    skip_math_ocr: bool = Form(False),
     llm_provider: Optional[str] = Form(None),
     llm_model: Optional[str] = Form(None),
     llm_api_key: Optional[str] = Form(None),
@@ -211,6 +214,7 @@ async def optimize_multi(
             reserved_tokens=reserved_tokens,
             system_prompt=system_prompt,
             tokenizer_name=tokenizer_name,
+            skip_math_ocr=skip_math_ocr,
         )
 
         if llm_provider and llm_provider.strip():
@@ -247,6 +251,7 @@ async def sensitivity(
     file: UploadFile = File(...),
     query: str = Form(""),
     include_bertscore: bool = Form(False),
+    skip_math_ocr: bool = Form(False),
 ):
     content = await file.read()
     safe_name = _validate_upload(file.filename, content)
@@ -258,6 +263,7 @@ async def sensitivity(
             content=content,
             query=query,
             include_bertscore=include_bertscore,
+            skip_math_ocr=skip_math_ocr,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
